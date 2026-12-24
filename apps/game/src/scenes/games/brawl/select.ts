@@ -126,8 +126,11 @@ export function stepSelect(state: SelectState, inputs: ReadonlyMap<number, PadIn
   if (state.startIn === 0) return events;
   const slots = slotsOf(state);
   const people = slots.filter((s) => !s.cpu);
+  const shown = new Map(people.map((s) => [s, s.cursor]));
 
   for (const slot of people) {
+    // Somebody took this one a moment ago in this same tick: the press was not for the next.
+    const bumped = slot.cursor !== shown.get(slot);
     const input = inputs.get(slot.id) ?? NO_INPUT;
     const dir = input.x > 0.5 ? 1 : input.x < -0.5 ? -1 : 0;
     let moving = false;
@@ -153,11 +156,12 @@ export function stepSelect(state: SelectState, inputs: ReadonlyMap<number, PadIn
         events.push({ kind: 'move', id: slot.id });
       }
     }
-    if (input.attack && !taken(state, slot.cursor)) take(state, slot, events);
+    if (input.attack && !bumped && !taken(state, slot.cursor)) take(state, slot, events);
   }
 
   const cpus = slots.filter((s) => s.cpu);
-  if (people.length === 0 || !people.every((s) => s.ready)) {
+  const enough = people.length >= (state.mode === 'versus' ? 2 : 1);
+  if (!enough || !people.every((s) => s.ready)) {
     state.startIn = null;
     for (const cpu of cpus) if (cpu.ready) release(cpu, events);
     for (const cpu of cpus) cpu.wait = CPU_PICK_TICKS;

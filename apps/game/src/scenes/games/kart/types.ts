@@ -26,7 +26,7 @@ export type ItemKey =
   | 'eraser'
   /** A lump of jelly left behind; whoever drives into it spins. */
   | 'jelly'
-  /** A notification that covers everybody else's view for a while. */
+  /** A notification that covers the view of everybody ahead for a while. */
   | 'popup'
   /** A soap bubble that takes one hit. */
   | 'bubble'
@@ -195,7 +195,7 @@ export interface RaceState {
   readonly karts: Kart[];
   readonly boxes: ItemBox[];
   readonly projectiles: Projectile[];
-  /** Ticks until the race is called once the first person is home; null before. */
+  /** Ticks until the race is called: running once a person is home, or every CPU is. */
   closingIn: number | null;
 }
 

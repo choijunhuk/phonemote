@@ -27,6 +27,8 @@ export const COUNTDOWN_TICKS = 180;
 const WHEELSPIN_WINDOW = 20;
 const ROCKET_WINDOW = 12;
 export const CLOSING_TICKS = 20 * 60;
+/** With every CPU home and still no person, how long people may go on. */
+export const LATE_TICKS = 90 * 60;
 
 const BOOST_FACTOR = 1.35;
 export const BOOSTER_TICKS = 96;
@@ -55,7 +57,9 @@ export const BUBBLE_TICKS = 600;
 export const POPUP_TICKS = 240;
 export const MAGNET_TICKS = 150;
 const MAGNET_RANGE = 60;
-const ERASER_SPEED = 40;
+/** Along the track, and once it is close enough to steer for its target by itself: time to dodge. */
+const ERASER_SPEED = 60;
+const ERASER_HOMING_SPEED = 40;
 const ERASER_LIFE = 480;
 const ERASER_HOMING = 14;
 const JELLY_LIFE = 1800;
@@ -84,6 +88,8 @@ interface Racer extends Kart {
 
 interface Missile extends Projectile {
   index: number;
+  /** Metres flown past that sample. */
+  past: number;
   lateral: number;
   warned: boolean;
   age: number;
@@ -636,6 +642,7 @@ function useItem(state: Race, track: Track, k: Racer, events: RaceEvent[]): void
       target: item === 'eraser' ? (ahead(state, k)?.id ?? null) : null,
       life: item === 'jelly' ? JELLY_LIFE : ERASER_LIFE,
       index: here.index,
+      past: 0,
       lateral: here.offset,
       warned: false,
       age: 0,
@@ -724,9 +731,9 @@ function stepProjectiles(state: Race, track: Track, events: RaceEvent[]): void {
 
 function fly(state: Race, track: Track, p: Missile, spent: Set<Missile>, events: RaceEvent[]): void {
   const target = racers(state).find((k) => k.id === p.target);
-  const step = ERASER_SPEED * TICK_S;
   const near = target && Math.hypot(target.x - p.x, target.z - p.z) < ERASER_HOMING && Math.abs(target.y - p.y) < 3;
   if (near) {
+    const step = ERASER_HOMING_SPEED * TICK_S;
     p.heading = Math.atan2(target.x - p.x, target.z - p.z);
     p.x += Math.sin(p.heading) * step;
     p.z += Math.cos(p.heading) * step;
@@ -737,7 +744,10 @@ function fly(state: Race, track: Track, p: Missile, spent: Set<Missile>, events:
     // Leaving the line to home is where a rail can catch it.
     if (Math.abs(here.offset) > here.width / 2) spent.add(p);
   } else {
-    p.index = (p.index + Math.round(step / track.step)) % track.samples.length;
+    p.past += ERASER_SPEED * TICK_S;
+    const samples = Math.floor(p.past / track.step);
+    p.past -= samples * track.step;
+    p.index = (p.index + samples) % track.samples.length;
     const s = sampleAt(track, p.index);
     p.lateral = approach(p.lateral, 0, 6 * TICK_S);
     p.x = s.x - Math.cos(s.heading) * p.lateral;
@@ -770,10 +780,11 @@ function callRace(state: RaceState, events: RaceEvent[]): void {
   const people = state.karts.filter((k) => !k.cpu);
   const home = (k: Kart): boolean => k.finishedAt !== null;
   const first = people.length ? people.some(home) : state.karts.some(home);
-  if (state.closingIn === null) {
-    if (first) state.closingIn = CLOSING_TICKS;
-  } else {
-    state.closingIn -= 1;
+  if (state.closingIn !== null) state.closingIn -= 1;
+  if (first) state.closingIn = Math.min(state.closingIn ?? CLOSING_TICKS, CLOSING_TICKS);
+  else if (state.closingIn === null && state.karts.some((k) => k.cpu) && state.karts.every((k) => !k.cpu || home(k))) {
+    // Nobody at the wheel, or nobody getting there: the race still has to end.
+    state.closingIn = LATE_TICKS;
   }
   if (state.closingIn === 0 || state.karts.every(home)) {
     state.phase = 'over';

@@ -311,12 +311,15 @@ function enter(state: BrawlState, phase: BrawlState['phase']): void {
   state.phaseTick = 0;
 }
 
+/** Damage as it counts at the bell: a toy waiting to come back comes back fresh. */
+const carried = (f: Body): number => (f.action === 'gone' ? 0 : f.damage);
+
 /** Stocks, then less damage, then more dealt, then seat; the earlier out, the lower. */
 function rank(all: Body[]): number | null {
   const order = [...all].sort(
     (a, b) =>
       b.stocks - a.stocks ||
-      (a.stocks > 0 ? a.damage - b.damage : b.outTick - a.outTick) ||
+      (a.stocks > 0 ? carried(a) - carried(b) : b.outTick - a.outTick) ||
       b.damageDealt - a.damageDealt ||
       a.seat - b.seat,
   );

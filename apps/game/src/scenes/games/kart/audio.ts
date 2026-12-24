@@ -12,6 +12,7 @@ interface Motor {
   readonly graph: Graph;
   readonly osc: OscillatorNode;
   readonly sub: OscillatorNode;
+  readonly noise: AudioBufferSourceNode;
   readonly filter: BiquadFilterNode;
   readonly engine: GainNode;
   readonly squealFilter: BiquadFilterNode;
@@ -99,7 +100,7 @@ export class KartAudio {
     noise.loop = true;
     noise.connect(squealFilter).connect(squeal).connect(pan);
     for (const source of [osc, sub, noise]) this.synth.start(source, now);
-    const motor: Motor = { graph: g, osc, sub, filter, engine, squealFilter, squeal, pan, tick: 0 };
+    const motor: Motor = { graph: g, osc, sub, noise, filter, engine, squealFilter, squeal, pan, tick: 0 };
     this.motors.set(id, motor);
     return motor;
   }
@@ -141,7 +142,7 @@ export class KartAudio {
       gain.cancelScheduledValues(now);
       gain.setTargetAtTime(0, now, 0.05);
     }
-    for (const source of [motor.osc, motor.sub]) source.stop(now + 0.4);
+    for (const source of [motor.osc, motor.sub, motor.noise]) source.stop(now + 0.4);
     this.motors.delete(id);
   }
 

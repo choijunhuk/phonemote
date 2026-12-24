@@ -50,6 +50,29 @@ describe('select', () => {
     expect(new Set(keys(state)).size).toBe(4);
   });
 
+  it('does not start a fight between one person and nobody', () => {
+    const state = createSelect('versus', [1, 2]);
+    run(state, 1, { 1: { attack: true } });
+    run(state, 1, { 2: { attack: true } });
+    run(state, 5);
+    expect(state.startIn).not.toBeNull();
+    removePerson(state, 2);
+    expect(run(state, 400).filter((e) => e.kind === 'start')).toHaveLength(0);
+    expect(state.startIn).toBeNull();
+    addPerson(state, 3);
+    run(state, 1, { 3: { attack: true } });
+    expect(run(state, 400).filter((e) => e.kind === 'start')).toHaveLength(1);
+  });
+
+  it('gives a fighter two people pick at once to one, and leaves the other choosing', () => {
+    const state = createSelect('versus', [1, 2]);
+    slot(state, 2).cursor = slot(state, 1).cursor;
+    run(state, 1, { 1: { attack: true }, 2: { attack: true } });
+    expect(slot(state, 1).ready).toBe(true);
+    expect(slot(state, 2).ready).toBe(false);
+    expect(slot(state, 2).cursor).not.toBe(slot(state, 1).cursor);
+  });
+
   it('cancels the countdown when somebody takes it back', () => {
     const state = createSelect('solo', [1]);
     run(state, 1, { 1: { attack: true } });

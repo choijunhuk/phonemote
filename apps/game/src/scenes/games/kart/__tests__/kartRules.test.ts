@@ -347,6 +347,20 @@ describe('items', () => {
     expect(state.projectiles).toHaveLength(0);
   });
 
+  it('eraser covers sixty metres of track a second', () => {
+    const state = started(2);
+    const track = trackOf(state.config.track);
+    put(state, 2, 0.9);
+    put(state, 1, 0.1);
+    run(state, 1);
+    give(state, 1, 'eraser');
+    use(state);
+    const at = () => locate(track, state.projectiles[0]!.x, state.projectiles[0]!.z, -1).at;
+    const from = at();
+    run(state, 60);
+    expect((at() - from) * track.length).toBeCloseTo(60, -0.5);
+  });
+
   it('eraser is stopped by a bubble, or by a jelly in the way', () => {
     const bubbled = chase();
     one(bubbled, 2).bubble = 500;
@@ -487,6 +501,25 @@ describe('whole races', () => {
     expect(of(run(state, 1200), 'over')).toHaveLength(1);
     expect(one(state).place).toBe(1);
     expect(run(state, 5)).toEqual([]);
+  });
+
+  it('end even if the only person never gets there', () => {
+    // Hard left all the way round and round.
+    const stuck: [number, KartInput] = [1, pad({ steer: -1 })];
+    const state = create(6, {
+      track: 'desk',
+      entrants: Array.from({ length: 6 }, (_, i) => ({ id: i ? -i : 1, key: FIGHTER_KEYS[i % 4]!, cpu: i > 0 })),
+    });
+    const bots = state.karts.filter((k) => k.cpu).map((k) => createDriverBot(k.id, 1, 0.9));
+    let home = 0;
+    for (let i = 0; i < 60 * 300 && state.phase !== 'over'; i += 1) {
+      const events = stepRace(state, new Map([stuck, ...bots.map((b): [number, KartInput] => [b.id, driveInput(b, state)])]));
+      home += of(events, 'finish').length;
+      if (home < 5) expect(state.closingIn).toBeNull();
+    }
+    expect(home).toBe(5);
+    expect(state.phase).toBe('over');
+    expect(one(state).place).toBe(6);
   });
 
   it('never end in practice, and keep the best lap', () => {

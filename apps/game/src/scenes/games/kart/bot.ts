@@ -169,7 +169,8 @@ function avoidJelly(state: RaceState, kart: Kart, here: Location, lane: number, 
 }
 
 function useNow(bot: DriverBot, state: RaceState, kart: Kart, straight: boolean): boolean {
-  if (!kart.item || random(bot) > 0.02 + bot.level * 0.05) return false;
+  // Home already: the lap of honour is no place to leave jelly.
+  if (!kart.item || kart.finishedAt !== null || random(bot) > 0.02 + bot.level * 0.05) return false;
   const gap = (o: Kart): number => o.progress - kart.progress;
   const others = state.karts.filter((o) => o !== kart);
   switch (kart.item) {
