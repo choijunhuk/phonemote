@@ -130,7 +130,11 @@ export class Party extends ArcadeScene {
 
   protected override onRoster(): void {
     for (const player of session.players) if (!player.present) this.letGo(player.id);
-    if (this.screen !== 'select') this.seats = this.seatMap(this.state?.runners ?? []);
+    if (this.screen === 'select') return;
+    // Remembered here and at once: the next phone may take the seat on any screen.
+    const known = new Set(session.players.map((player) => player.id));
+    for (const { id, cpu } of this.state?.runners ?? []) if (!cpu && !known.has(id)) this.gone.add(id);
+    this.seats = this.seatMap(this.state?.runners ?? []);
   }
 
   private seatMap(slots: ReadonlyArray<{ readonly id: number; readonly cpu: boolean }>): Map<number, Seat> {
@@ -269,19 +273,19 @@ export class Party extends ArcadeScene {
   private tickPlay(): void {
     const { state, view } = this;
     if (!state || !view) return;
+    for (const id of this.gone) leave(state, id);
     const people = state.runners.filter((runner) => !runner.cpu);
+    if (people.length === 0 && session.presentPlayers.length > 0) {
+      // Everybody who was playing left, and whoever is here now is waiting for a match.
+      this.toSelect();
+      return;
+    }
     if (people.every((runner) => !this.seats.get(runner.id)?.present)) {
       this.hud?.hint('연결을 기다리는 중');
       this.returnToLobbyAfter(30);
       return;
     }
     this.hud?.hint(null);
-    const known = new Set(session.players.map((player) => player.id));
-    for (const runner of people) {
-      if (known.has(runner.id) || this.gone.has(runner.id)) continue;
-      this.gone.add(runner.id);
-      leave(state, runner.id);
-    }
 
     if (state.phase === 'intro' && people.some((runner) => this.pad(runner.id).pressed.has('A'))) skipIntro(state);
 
@@ -318,7 +322,8 @@ export class Party extends ArcadeScene {
   }
 
   private react(event: PartyEvent, state: PartyState): void {
-    const person = (id: number): boolean => this.seats.get(id)?.cpu === false;
+    // By the runner: the seat of one that left may be somebody else's by now.
+    const person = (id: number): boolean => state.runners.some((runner) => runner.id === id && !runner.cpu);
     const buzz = (id: number, pattern: number[]): void => {
       if (person(id)) this.buzz(id, pattern);
     };
@@ -409,7 +414,7 @@ export class Party extends ArcadeScene {
     for (const bomb of state.game.bombs) {
       const every = Math.max(10, Math.min(60, Math.round(bomb.left / 6)));
       if (bomb.left % every !== 0) continue;
-      if (this.seats.get(bomb.holder)?.cpu === false) this.buzz(bomb.holder, [35]);
+      if (state.runners.some((runner) => runner.id === bomb.holder && !runner.cpu)) this.buzz(bomb.holder, [35]);
       this.note('move', 0.5, 6);
     }
   }

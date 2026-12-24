@@ -122,18 +122,18 @@ export class PointerTest extends ToyScene {
   private seat(): void {
     const { world, hud } = this;
     if (!world?.ready || !hud) return;
+    // A phone that is away for a moment keeps its score and its mark (D48); one that left does not.
+    for (const [id, aim] of this.aims) {
+      if (session.players.some((player) => player.id === id)) continue;
+      aim.crosshair.remove();
+      this.aims.delete(id);
+    }
     const players = session.presentPlayers;
     const cast = players.map((player) => `${player.id}:${avatarOf(player.id)}:${player.color}`).join();
     if (cast === this.cast) return;
     this.cast = cast;
     for (const actor of this.actors.values()) world.dismiss(actor);
     this.actors.clear();
-    for (const [id, aim] of this.aims) {
-      // A phone that is away for a moment keeps its score and its mark (D48).
-      if (session.players.some((player) => player.id === id)) continue;
-      aim.crosshair.remove();
-      this.aims.delete(id);
-    }
     const gap = Math.min(2, 13 / Math.max(1, players.length));
     players.forEach((player, i) => {
       if (!this.aims.has(player.id)) this.aims.set(player.id, this.aimOf(player.color, hud));
