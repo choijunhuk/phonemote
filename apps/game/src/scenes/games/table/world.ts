@@ -29,6 +29,7 @@ import { paint } from '../brawl/view/stage.js';
 import { loadToys, type ToyModels } from '../brawl/view/toy.js';
 import { Pile } from '../kart/view/build.js';
 import { Actor, type ActorOptions } from './actor.js';
+import type { PaneCamera } from './panes.js';
 import { LOOKS, roomMaterial, woodTexture, type Look } from './room.js';
 
 /**
@@ -236,6 +237,45 @@ export class ToyWorld {
   render(dt: number): void {
     if (!this.ready || this.disposed) return;
     const started = performance.now();
+    this.advance(dt);
+    const { camera } = this;
+    const shake = this.shake.update(dt);
+    camera.position.set(this.eye.x + shake.x, this.eye.y + shake.y, this.eye.z);
+    camera.lookAt(this.target.x + shake.x * 0.4, this.target.y + shake.y * 0.4, this.target.z);
+    camera.rotateZ(shake.roll);
+    this.renderer.render(this.scene, camera);
+    this.adapt(performance.now() - started);
+  }
+
+  /**
+   * The same desk seen by several cameras at once, one per part of the screen:
+   * for players who act at the same time and each have to see their own.
+   */
+  renderPanes(dt: number, panes: readonly PaneCamera[]): void {
+    if (!this.ready || this.disposed) return;
+    const started = performance.now();
+    this.advance(dt);
+    const { renderer } = this;
+    const width = Math.max(1, this.host.clientWidth);
+    const height = Math.max(1, this.host.clientHeight);
+    // Counted over the whole frame, so stats() still means a frame.
+    renderer.info.autoReset = false;
+    renderer.info.reset();
+    renderer.setScissorTest(true);
+    for (const pane of panes) {
+      const { x, y, w, h } = pane.rect;
+      const bottom = (1 - y - h) * height;
+      renderer.setViewport(x * width, bottom, w * width, h * height);
+      renderer.setScissor(x * width, bottom, w * width, h * height);
+      this.light(...pane.lit);
+      renderer.render(this.scene, pane.frame(dt, (w * width) / (h * height)));
+    }
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, width, height);
+    this.adapt(performance.now() - started);
+  }
+
+  private advance(dt: number): void {
     this.time += dt;
     for (const actor of this.actors) if (actor.group.visible) actor.update(this.time, dt);
     this.effects.update(dt);
@@ -250,13 +290,6 @@ export class ToyWorld {
       discard(popup.sprite);
       popup.sprite.removeFromParent();
     }
-    const { camera } = this;
-    const shake = this.shake.update(dt);
-    camera.position.set(this.eye.x + shake.x, this.eye.y + shake.y, this.eye.z);
-    camera.lookAt(this.target.x + shake.x * 0.4, this.target.y + shake.y * 0.4, this.target.z);
-    camera.rotateZ(shake.roll);
-    this.renderer.render(this.scene, camera);
-    this.adapt(performance.now() - started);
   }
 
   /** Where a spot is on the screen, 0..1 from the top left, for DOM that points at it. */
