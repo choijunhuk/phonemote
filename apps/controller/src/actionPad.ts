@@ -1,5 +1,5 @@
 import { BUTTON, type ButtonName, type ControllerView } from '@phonemote/protocol';
-import { LAYOUT_BUTTONS, padLayout, type PadButton, type PadLayout, type PadStyle } from './layout.js';
+import { LAYOUT_BUTTONS, padLayout, wheelFlipped, type PadButton, type PadLayout, type PadStyle } from './layout.js';
 import { isTap, stickValue, STICK_RADIUS, type StickValue } from './stick.js';
 
 /**
@@ -68,6 +68,8 @@ export class ActionPad {
   private stickTouch: StickTouch | null = null;
   private value: StickValue = CENTRED;
   private readonly fingers = new Map<PadButton, Set<number>>();
+  private readonly homeFingers = new Set<number>();
+  private flipped = false;
   private readonly buttons = new Map<PadButton, HTMLElement>();
 
   private readonly status = element('div', 'action-status');
@@ -103,7 +105,7 @@ export class ActionPad {
     fullscreen.addEventListener('click', () => void this.enterFullscreen());
 
     const home = element('button', 'action-chip action-home', 'HOME');
-    this.holdable(home, BUTTON.HOME, new Set());
+    this.holdable(home, BUTTON.HOME, this.homeFingers);
 
     header.append(toggle, info, fullscreen, home);
 
@@ -159,6 +161,16 @@ export class ActionPad {
     this.root.style.setProperty('--accent', view.accent ?? 'var(--player)');
   }
 
+  /** The phone's raw orientation, so a wheel can be drawn the right way up. */
+  tilted(beta: number, gamma: number): void {
+    if (this.layout !== 'wheel') return;
+    const flipped = wheelFlipped(beta, gamma, this.flipped);
+    if (flipped === this.flipped) return;
+    this.flipped = flipped;
+    this.release();
+    this.root.toggleAttribute('data-flipped', flipped);
+  }
+
   setStatus(text: string, state: string): void {
     this.status.textContent = text;
     this.status.dataset['state'] = state;
@@ -168,6 +180,7 @@ export class ActionPad {
   release(): void {
     this.held = 0;
     this.latched = 0;
+    this.homeFingers.clear();
     for (const fingers of this.fingers.values()) fingers.clear();
     for (const node of this.root.querySelectorAll('.down')) node.classList.remove('down');
     this.endStick();

@@ -114,6 +114,7 @@ function run(roomCode: string, name: string): void {
     // The one exception is the frame that lets go of the stick on the way out.
     if (playerId === null || (!leaving && document.visibilityState !== 'visible')) return;
 
+    ui.tilted(snapshot.orientation.beta, snapshot.orientation.gamma);
     const { stickX, stickY, wand } = ui.touch;
     const frame: SensorFrame = {
       playerId,

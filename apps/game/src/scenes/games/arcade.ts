@@ -21,6 +21,12 @@ const TICK_S = 1 / 60;
  * second. Slower than that it slows down instead of freezing.
  */
 const MAX_TICKS = 8;
+/**
+ * Ticks without a word before a phone counts as gone. It speaks at least ten
+ * times a second, but a lost Wi-Fi link closes nothing: the server can take
+ * half a minute to notice, with the buttons still down as they last were.
+ */
+const QUIET_TICKS = 30;
 /** CPUs beyond the four player colours. */
 const EXTRA_COLORS = ['#a55eea', '#c8d3e6'] as const;
 const MUTE_KEY = 'phonemote.arcadeMuted';
@@ -37,6 +43,8 @@ export interface Pad {
   readonly pressed: Set<Button>;
   /** How hard the phone was swung since the last tick, 0..1. */
   swing: number | null;
+  /** Ticks since the phone last said anything. */
+  quiet: number;
 }
 
 export interface Seat {
@@ -107,6 +115,8 @@ export abstract class ArcadeScene extends BaseGameScene {
     this.boot(layer).then(
       () => {
         if (run !== this.run || !this.layer) return;
+        // Presses made at the loading screen were not meant for the first one.
+        this.pads.clear();
         this.loaded = true;
         hush();
         this.onCleanup(
@@ -141,6 +151,7 @@ export abstract class ArcadeScene extends BaseGameScene {
       for (const pad of this.pads.values()) {
         pad.pressed.clear();
         pad.swing = null;
+        pad.quiet += 1;
       }
     }
     this.sinceDraw += dt * rate;
@@ -161,7 +172,7 @@ export abstract class ArcadeScene extends BaseGameScene {
   protected pad(id: number): Pad {
     let pad = this.pads.get(id);
     if (!pad) {
-      pad = { x: 0, y: 0, wand: false, up: null, held: new Set(), pressed: new Set(), swing: null };
+      pad = { x: 0, y: 0, wand: false, up: null, held: new Set(), pressed: new Set(), swing: null, quiet: 0 };
       this.pads.set(id, pad);
     }
     return pad;
@@ -169,6 +180,7 @@ export abstract class ArcadeScene extends BaseGameScene {
 
   protected override onGameAction(action: GameAction): void {
     const pad = this.pad(action.playerId);
+    pad.quiet = 0;
     switch (action.kind) {
       case 'stick':
         pad.x = action.x;
@@ -191,6 +203,11 @@ export abstract class ArcadeScene extends BaseGameScene {
       default:
         break;
     }
+  }
+
+  /** Is somebody at the controls: a person whose phone is here and still talking. */
+  protected drives(seat: Seat): boolean {
+    return !seat.cpu && seat.present && this.pad(seat.id).quiet < QUIET_TICKS;
   }
 
   /** A phone that dropped out is holding nothing. */

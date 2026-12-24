@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import type { ControllerView } from '@phonemote/protocol';
-import { LAYOUT_BUTTONS, padLayout } from '../layout.js';
+import { LAYOUT_BUTTONS, padLayout, wheelFlipped } from '../layout.js';
+
+describe('wheelFlipped', () => {
+  it('follows the short edge that is on top', () => {
+    // Upright on its side, top edge to the left: gamma is -90, and the right-hand edge is up.
+    expect(wheelFlipped(0, -90, true)).toBe(false);
+    expect(wheelFlipped(0, 90, false)).toBe(true);
+  });
+
+  it('keeps still in between, and without a sensor', () => {
+    for (const was of [true, false]) {
+      expect(wheelFlipped(0, 0, was)).toBe(was);
+      expect(wheelFlipped(0, was ? -20 : 20, was)).toBe(was);
+    }
+  });
+});
 
 describe('padLayout', () => {
   it('ignores hold in the switch style', () => {

@@ -240,7 +240,7 @@ export class Kart extends ArcadeScene {
     const inputs = new Map<number, KartInput>();
     for (const seat of this.seats) {
       const bot = this.bots.get(seat.id);
-      if (!seat.cpu && seat.present) inputs.set(seat.id, this.inputOf(seat.id));
+      if (this.drives(seat)) inputs.set(seat.id, this.inputOf(seat.id));
       else if (bot) inputs.set(seat.id, driveInput(bot, race));
     }
 
@@ -322,7 +322,7 @@ export class Kart extends ArcadeScene {
   /** The fastest lap on each course is remembered, whoever drove it. */
   private keepBest(id: number, ticks: number, race: RaceState): void {
     // A CPU minding a dropped phone's kart sets no records.
-    if (!this.seats.some((seat) => seat.id === id && seat.present)) return;
+    if (!this.seats.some((seat) => seat.id === id && this.drives(seat))) return;
     const { track } = race.config;
     const best = readBest(track);
     if (best !== null && best <= ticks) return;
@@ -350,7 +350,11 @@ export class Kart extends ArcadeScene {
     if (this.screen === 'select' && this.choice) {
       this.hud?.showSelect(this.choice, this.seats, this.view?.portraits ?? {});
     }
-    if (this.race && this.screen === 'race') this.audio?.update(this.race, this.people, dt);
+    if (this.race && this.screen === 'race') {
+      // With every phone gone the race stands still, and so do the engines.
+      const waiting = this.seats.every((seat) => seat.cpu || !seat.present);
+      this.audio?.update(this.race, waiting ? [] : this.people, dt);
+    }
     this.view?.render(this.race, alpha, dt);
   }
 
@@ -429,6 +433,7 @@ export class Kart extends ArcadeScene {
       phase: this.race?.phase ?? null,
       tick: this.race?.raceTick ?? 0,
       step: this.choice?.step ?? null,
+      driving: this.seats.filter((seat) => this.drives(seat)).map((seat) => seat.id),
       slots: this.choice?.slots.map((slot) => ({ ...slot })) ?? [],
       karts:
         this.race?.karts.map(({ id, key, x, z, speed, steer, lap, at, place, drift, driftLevel, boosters, item, finishedAt }) => ({

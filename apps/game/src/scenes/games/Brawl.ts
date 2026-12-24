@@ -206,7 +206,7 @@ export class Brawl extends ArcadeScene {
     const inputs = new Map<number, PadInput>();
     for (const seat of this.seats) {
       const bot = this.bots.get(seat.id);
-      if (!seat.cpu && seat.present) {
+      if (this.drives(seat)) {
         const input = this.inputOf(this.pad(seat.id));
         if (input.swing !== null) this.lastSwing = input.swing;
         inputs.set(seat.id, input);

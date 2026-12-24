@@ -275,7 +275,13 @@ export class RaceView {
               gravity: 16,
             });
           }
-          if (view.smoke % 4 === 0) effects.add({ shape: 'burst', ...at, color, life: 0.12, size: 0.5 + kart.driftLevel * 0.16, grow: 0.9, angle: Math.random() * 6 });
+          if (view.smoke % 4 === 0) {
+            // Carried along, or the camera drives into it.
+            effects.add({
+              shape: 'burst', ...at, vx: kart.vx * 0.9, vz: kart.vz * 0.9, color, life: 0.12, size: 0.4 + kart.driftLevel * 0.13, grow: 0.7,
+              angle: Math.random() * 6,
+            });
+          }
         }
         if (view.smoke % 3 === 0) {
           effects.add({ shape: 'puff', ...at, y: at.y + 0.2, color: '#f1e8dc', alpha: 0.5, life: 0.5, size: 0.6, grow: 1.7, vy: 0.9, spin: 1 });
@@ -325,7 +331,7 @@ export class RaceView {
         const view = viewOf(event.id);
         if (!view) break;
         for (const side of [-0.85, 0.85]) {
-          effects.add({ shape: 'burst', ...this.spot(view, 1, side, 0.3), color: SPARKS[event.level], life: 0.24, size: 0.8, grow: 2.4 });
+          effects.add({ shape: 'burst', ...this.spot(view, 1, side, 0.3), vx: Math.sin(view.now.heading) * 20, vz: Math.cos(view.now.heading) * 20, color: SPARKS[event.level], life: 0.2, size: 0.7, grow: 1.6 });
         }
         break;
       }

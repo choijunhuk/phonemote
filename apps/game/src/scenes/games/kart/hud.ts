@@ -443,15 +443,19 @@ export class KartHud {
 
   private patchView(view: View, kart: Kart, state: RaceState, seats: readonly SeatInfo[]): void {
     const finished = kart.finishedAt !== null;
+    // Alone and without end, the place says nothing: the running lap goes there.
+    const alone = state.config.mode === 'practice';
     const laps = state.track.laps;
-    const lap = Math.min(Math.max(kart.lap + 1, 1), laps);
-    setText(view.lap, `${lap}/${laps} 바퀴`);
-    setFlag(view.lap, 'data-final', lap === laps && laps > 1);
+    const lap = alone ? Math.max(kart.lap + 1, 1) : Math.min(Math.max(kart.lap + 1, 1), laps);
+    setText(view.lap, alone ? `${lap}바퀴째` : `${lap}/${laps} 바퀴`);
+    setFlag(view.lap, 'data-final', !alone && lap === laps && laps > 1);
+    setFlag(view.place, 'data-clock', alone);
+    if (alone) setText(view.place, formatRaceTime(state.raceTick - kart.lapStartedAt));
 
     const lost = seats.find((s) => s.id === kart.id)?.present === false;
     setText(view.tag, `P${kart.seat + 1} ${lost ? '연결 끊김' : (seats.find((s) => s.id === kart.id)?.name ?? '')}`);
 
-    if (kart.place !== view.shownPlace) {
+    if (!alone && kart.place !== view.shownPlace) {
       const first = view.shownPlace === 0;
       view.shownPlace = kart.place;
       setText(view.place, placeLabel(kart.place));

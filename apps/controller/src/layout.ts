@@ -13,6 +13,20 @@ export const LAYOUT_BUTTONS: Record<PadLayout, readonly PadButton[]> = {
   wheel: ['MINUS', 'TRIGGER', 'A', 'B'],
 };
 
+/** How far onto the other short edge before the wheel is drawn the other way up. */
+const FLIP = 0.5;
+
+/**
+ * Which short edge of a phone held as a wheel is on top, from its raw
+ * orientation in degrees: false for the right-hand edge, true for the left.
+ * Keeps `previous` unless clearly otherwise. Only for drawing the pad the right
+ * way up on a page that rotation lock keeps upright; steering is the game's.
+ */
+export function wheelFlipped(beta: number, gamma: number, previous: boolean): boolean {
+  const upX = -Math.cos((beta * Math.PI) / 180) * Math.sin((gamma * Math.PI) / 180);
+  return previous ? upX < FLIP : upX < -FLIP;
+}
+
 /** The player's style wins; the game's `hold` only says how to hold the one-handed one. */
 export function padLayout(style: PadStyle, hold: ControllerView['hold']): PadLayout {
   if (style === 'switch') return 'switch';

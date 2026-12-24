@@ -1,6 +1,6 @@
 import { DRIVERS } from './drivers.js';
 import { locate, sampleAt, trackOf, wrapAngle, type Location, type Track } from './track.js';
-import { NO_KART_INPUT, type Kart, type KartInput, type RaceState } from './types.js';
+import { NO_KART_INPUT, type ItemBox, type Kart, type KartInput, type RaceState } from './types.js';
 
 /**
  * A CPU driver. It presses what a phone would and obeys the same physics; a
@@ -90,7 +90,7 @@ export function driveInput(bot: DriverBot, state: RaceState): KartInput {
   // Empty-handed: go through a box that is still there, not the one just taken.
   if (!kart.item && kart.rolling === 0) lane = aimBox(state, track, kart, here, lane, room);
   if (kart.drift !== 0) lane *= 0.4;
-  lane = avoidJelly(state, kart, here.heading, lane, room);
+  lane = avoidJelly(state, kart, here, lane, room);
 
   const tx = target.x - Math.cos(target.heading) * lane;
   const tz = target.z + Math.sin(target.heading) * lane;
@@ -135,12 +135,16 @@ export function driveInput(bot: DriverBot, state: RaceState): KartInput {
   return { steer, brake, drift, boost: boost || state.raceTick === 4 + Math.round((1 - bot.level) * 14), item: useNow(bot, state, kart, straight) };
 }
 
+/** Boxes stay put, and finding one means searching the whole track: once each will do. */
+const boxSpots = new WeakMap<ItemBox, Location>();
+
 function aimBox(state: RaceState, track: Track, kart: Kart, here: Location, lane: number, room: number): number {
   let best = lane;
   let cost = Infinity;
   for (const box of state.boxes) {
     if (box.gone > 0 || Math.abs(box.y - kart.y) > 2) continue;
-    const there = locate(track, box.x, box.z, -1);
+    let there = boxSpots.get(box);
+    if (!there) boxSpots.set(box, (there = locate(track, box.x, box.z, -1)));
     const ahead = ((there.at - here.at + 1) % 1) * track.length;
     if (ahead > 35 || Math.abs(there.offset - lane) >= cost) continue;
     cost = Math.abs(there.offset - lane);
@@ -149,7 +153,8 @@ function aimBox(state: RaceState, track: Track, kart: Kart, here: Location, lane
   return best;
 }
 
-function avoidJelly(state: RaceState, kart: Kart, heading: number, lane: number, room: number): number {
+function avoidJelly(state: RaceState, kart: Kart, here: Location, lane: number, room: number): number {
+  const { heading } = here;
   for (const p of state.projectiles) {
     if (p.kind !== 'jelly' || Math.abs(p.y - kart.y) > 2) continue;
     const dx = p.x - kart.x;
@@ -157,7 +162,7 @@ function avoidJelly(state: RaceState, kart: Kart, heading: number, lane: number,
     const forward = dx * Math.sin(heading) + dz * Math.cos(heading);
     if (forward < 0 || forward > 18) continue;
     const side = -dx * Math.cos(heading) + dz * Math.sin(heading);
-    const offset = locate(trackOf(state.config.track), kart.x, kart.z, -1).offset + side;
+    const offset = here.offset + side;
     if (Math.abs(offset - lane) < 2) return clamp(offset > 0 ? offset - 2.8 : offset + 2.8, -room, room);
   }
   return lane;

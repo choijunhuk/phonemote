@@ -519,9 +519,8 @@ function lapping(state: Race, track: Track, k: Racer, here: Location, events: Ra
   if (k.lap === 0) return;
   k.bestLap = k.bestLap === null ? ticks : Math.min(k.bestLap, ticks);
   const endless = state.config.mode === 'practice';
-  const final = !endless && k.lap >= state.track.laps;
-  events.push({ kind: 'lap', id: k.id, lap: k.lap, ticks, final });
-  if (final) {
+  events.push({ kind: 'lap', id: k.id, lap: k.lap, ticks, final: !endless && k.lap === state.track.laps - 1 });
+  if (!endless && k.lap >= state.track.laps) {
     k.finishedAt = state.raceTick;
     const place = state.karts.filter((o) => o.finishedAt !== null).length;
     k.place = place;

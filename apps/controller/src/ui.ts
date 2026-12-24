@@ -151,6 +151,10 @@ export class ControllerUi {
     };
   }
 
+  tilted(beta: number, gamma: number): void {
+    if (this.actionShown) this.actionPad.tilted(beta, gamma);
+  }
+
   /** Nothing may stay pressed once the player cannot reach the pad. */
   releasePad(): boolean {
     this.actionPad.release();

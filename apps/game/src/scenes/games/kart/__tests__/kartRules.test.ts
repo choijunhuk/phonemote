@@ -407,6 +407,17 @@ describe('whole races', () => {
     expect(play()).toEqual(play());
   });
 
+  it('says the last lap is the last when it starts, not when it is over', () => {
+    const seen: string[] = [];
+    race('desk', 2, (_, events) => {
+      for (const e of events) {
+        if (e.kind === 'lap' && e.id === -1) seen.push(e.final ? `${e.lap} last` : `${e.lap}`);
+        if (e.kind === 'finish' && e.id === -1) seen.push('finish');
+      }
+    });
+    expect(seen).toEqual(['1', '2 last', '3', 'finish']);
+  });
+
   it.each(TRACK_KEYS)('six bots finish %s', (track) => {
     const laps: number[] = [];
     const bad: string[] = [];

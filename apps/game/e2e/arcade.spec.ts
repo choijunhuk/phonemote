@@ -14,6 +14,8 @@ interface KartState {
   readonly screen: string;
   readonly phase: string | null;
   readonly step: string | null;
+  /** People whose own phone is at the wheel right now. */
+  readonly driving: readonly number[];
   readonly karts: ReadonlyArray<{ readonly id: number; readonly steer: number; readonly drift: number }>;
 }
 interface BrawlState {
@@ -148,6 +150,27 @@ test('a phone turned like a wheel steers the kart the same way', async ({ contex
   await phone.waitForTimeout(300);
   await tilt(phone, { beta: 40, gamma: -89 });
   await expect.poll(steer, { timeout: 10_000 }).toBeGreaterThan(0.3);
+
+  // Rotation lock keeps the page upright: the pad is drawn whichever way the phone is held.
+  await phone.setViewportSize({ width: 390, height: 844 });
+  const pad = phone.locator('.action');
+  const drift = phone.locator('.pad-button.pad-trigger');
+  await expect(pad).not.toHaveAttribute('data-flipped');
+  await expect.poll(async () => ((await drift.boundingBox())?.y ?? 0) > 422).toBe(true);
+  await tilt(phone, { beta: 0, gamma: 89 });
+  await expect(pad).toHaveAttribute('data-flipped');
+  await expect.poll(async () => ((await drift.boundingBox())?.y ?? 999) < 422).toBe(true);
+
+  // A phone that goes quiet without hanging up does not leave the wheel as it was.
+  const [me] = (await kart()).driving;
+  expect(me).toBeDefined();
+  const stuck = phone.evaluate(() => {
+    const end = performance.now() + 4000;
+    while (performance.now() < end);
+  });
+  await expect.poll(async () => (await kart()).driving, { timeout: 4000 }).toEqual([]);
+  await stuck;
+  await expect.poll(async () => (await kart()).driving, { timeout: 10_000 }).toEqual([me]);
 
   expect(problems).toEqual([]);
 });

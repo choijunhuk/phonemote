@@ -565,6 +565,13 @@
   font-size: calc(var(--u) * 3);
   text-align: center;
 }
+/* The practice panel takes the right-hand corner. */
+.bh:has(.bh-practice:not([hidden])) .bh-hint {
+  top: calc(var(--u) * 3);
+  left: calc(var(--u) * 3);
+  max-width: 60%;
+  translate: none;
+}
 
 /* Results */
 .bh-results {

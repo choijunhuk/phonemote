@@ -673,4 +673,12 @@ button.start {
     padding: max(8px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
       max(8px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-top));
   }
+
+  /* Held the other way round, top edge to the right: the pad's top is the screen's left. */
+  .action[data-layout='wheel'][data-flipped] {
+    inset: 100% auto auto 0;
+    transform: rotate(-90deg);
+    padding: max(8px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom));
+  }
 }

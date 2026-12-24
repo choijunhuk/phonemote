@@ -222,6 +222,7 @@ export type RaceEvent =
   | { readonly kind: 'warned'; readonly id: number }
   | { readonly kind: 'fall'; readonly id: number }
   | { readonly kind: 'respawn'; readonly id: number }
+  /** Crossed the line. `final`: the lap that starts here is the last one. */
   | { readonly kind: 'lap'; readonly id: number; readonly lap: number; readonly ticks: number; readonly final: boolean }
   | { readonly kind: 'place'; readonly id: number; readonly from: number; readonly to: number }
   | { readonly kind: 'finish'; readonly id: number; readonly place: number; readonly ticks: number }
