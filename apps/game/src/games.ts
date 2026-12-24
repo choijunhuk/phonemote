@@ -112,7 +112,43 @@ const GOLF_INPUT: InputMapperConfig = {
 /** The statue race reads one number: how hard the phone is being shaken. */
 const SHAKE_INPUT: InputMapperConfig = { stillness: true };
 
+/** The arcade games are played with the thumb stick; a swing is a smash. */
+const PAD_INPUT: InputMapperConfig = { stick: true, swing: true };
+
 export const GAMES: readonly GameDefinition[] = [
+  {
+    key: 'brawl',
+    title: 'Desk Brawl',
+    blurb: '폰 위에서 싸우는 장난감 난투',
+    category: 'party',
+    calibration: false,
+    modes: [
+      {
+        key: 'versus',
+        title: '난투',
+        detail: '목숨 셋, 3분. 책상 밖으로 날리면 KO',
+        minPlayers: 2,
+        maxPlayers: 4,
+        input: PAD_INPUT,
+      },
+      {
+        key: 'solo',
+        title: 'CPU 난투',
+        detail: '빈자리를 CPU가 채워서 언제나 네 명',
+        minPlayers: 1,
+        maxPlayers: 3,
+        input: PAD_INPUT,
+      },
+      {
+        key: 'practice',
+        title: '연습장',
+        detail: '가만히 있는 허수아비. 준 피해와 날린 속도가 보인다',
+        minPlayers: 1,
+        maxPlayers: 3,
+        input: PAD_INPUT,
+      },
+    ],
+  },
   {
     key: 'statue-race',
     title: 'Statue Race',

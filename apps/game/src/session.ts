@@ -1,4 +1,9 @@
-import { REJOIN_GRACE_MS, type ControllerView, type SensorFrame } from '@phonemote/protocol';
+import {
+  PLAYER_COLORS,
+  REJOIN_GRACE_MS,
+  type ControllerView,
+  type SensorFrame,
+} from '@phonemote/protocol';
 import {
   GameClient,
   type GameClientHandlers,
@@ -18,8 +23,9 @@ import type { CanonicalSensorFrame, GameAction } from './input/types.js';
  * stops here.
  */
 
-/** Scenes may not import the protocol package (P4), so the type passes through here. */
+/** Scenes may not import the protocol package (P4), so these pass through here. */
 export type { ControllerView };
+export const PLAYER_PALETTE: readonly string[] = PLAYER_COLORS;
 
 const PING_INTERVAL_MS = 1000;
 

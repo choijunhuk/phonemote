@@ -28,6 +28,31 @@ body {
   display: block;
 }
 
+/* The three.js games draw over Phaser's canvas and the web banner, under the
+   debug overlay (scenes/games/arcade.ts). */
+.arcade {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: #24140f;
+}
+
+.arcade-pane {
+  position: absolute;
+  inset: 0;
+}
+
+.arcade-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 10vw;
+  font-size: 1.6rem;
+  text-align: center;
+}
+
 /* The web build (ARCHITECTURE.md D56, D60): a header above the canvas, which
    then fills whatever height is left. */
 body.web {
