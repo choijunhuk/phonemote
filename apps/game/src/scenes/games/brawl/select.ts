@@ -64,7 +64,8 @@ function fillCpus(state: SelectState): void {
 export function addPerson(state: SelectState, id: number): boolean {
   const slots = slotsOf(state);
   const people = slots.filter((s) => !s.cpu);
-  const room = state.mode === 'solo' ? 1 : state.mode === 'practice' ? SEATS - 1 : SEATS;
+  // The other two modes always keep a seat for a CPU.
+  const room = state.mode === 'versus' ? SEATS : SEATS - 1;
   if (people.length >= room || people.some((s) => s.id === id)) return false;
   const seat = [0, 1, 2, 3].find((n) => people.every((s) => s.seat !== n)) as number;
   const slot = makeSlot(id, seat, false);

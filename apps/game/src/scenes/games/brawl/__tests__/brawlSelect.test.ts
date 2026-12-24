@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addPerson, createSelect, entrantsOf, removePerson, stepSelect, type SelectEvent } from '../select.js';
+import { GAMES } from '../../../../games.js';
 import { NO_INPUT, type PadInput, type SelectState } from '../types.js';
 
 const pad = (part: Partial<PadInput> = {}): PadInput => ({ ...NO_INPUT, ...part });
@@ -107,6 +108,22 @@ describe('select', () => {
       [2, false],
       [-1, true],
     ]);
-    expect(createSelect('solo', [1, 2]).slots.filter((s) => !s.cpu)).toHaveLength(1);
+  });
+
+  it('seats everybody the lobby lets in, in every mode', () => {
+    const { modes } = GAMES.find((game) => game.key === 'brawl')!;
+    for (const { key, maxPlayers } of modes) {
+      const people = Array.from({ length: maxPlayers }, (_, i) => i + 1);
+      const { slots } = createSelect(key as SelectState['mode'], people);
+      expect(slots.filter((s) => !s.cpu).map((s) => s.id), key).toEqual(people);
+    }
+  });
+
+  it('fills up to four with CPUs whoever is there', () => {
+    for (const people of [[1], [1, 2], [1, 2, 3]]) {
+      const { slots } = createSelect('solo', people);
+      expect(slots).toHaveLength(4);
+      expect(slots.filter((s) => s.cpu)).toHaveLength(4 - people.length);
+    }
   });
 });

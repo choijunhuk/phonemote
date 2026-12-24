@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addPerson, createKartSelect, entrantsOf, removePerson, stepKartSelect, type SelectPad } from '../select.js';
+import { GAMES } from '../../../../games.js';
 import type { KartSelectState } from '../types.js';
 
 function step(state: KartSelectState, inputs: Record<number, Partial<SelectPad>> = {}, ticks = 1) {
@@ -57,5 +58,14 @@ describe('kart select', () => {
     removePerson(state, 3);
     addPerson(state, 7);
     expect(state.slots.map((s) => s.id)).toEqual([1, 2, 7, 4, 5, 6]);
+  });
+
+  it('seats everybody the lobby lets in, in every mode', () => {
+    const { modes } = GAMES.find((game) => game.key === 'kart')!;
+    for (const { key, maxPlayers } of modes) {
+      const people = Array.from({ length: maxPlayers }, (_, i) => i + 1);
+      const { slots } = createKartSelect(key as KartSelectState['mode'], people);
+      expect(slots.map((s) => s.id), key).toEqual(people);
+    }
   });
 });
