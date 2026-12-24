@@ -1,26 +1,20 @@
 import { BUTTON, type ButtonName, type ControllerView } from '@phonemote/protocol';
+import { LAYOUT_BUTTONS, padLayout, type PadButton, type PadLayout, type PadStyle } from './layout.js';
 import { isTap, stickValue, STICK_RADIUS, type StickValue } from './stick.js';
 
 /**
  * The gamepad a game can ask the phone to become. Two styles: a Switch-like
- * pad held in landscape, and a one-handed Wii-like wand held upright.
+ * pad held in landscape, and a one-handed Wii-like wand held upright, or
+ * sideways in both hands as a wheel when the view says so.
  *
  * Every finger is tracked by its own pointerId: the stick is held with one
  * thumb while the other hammers the buttons.
  */
 
-export type PadStyle = 'switch' | 'wii';
-
 const STYLE_KEY = 'phonemote.padStyle';
 const CENTRED: StickValue = { x: 0, y: 0 };
 
 const DEFAULT_LABELS = { A: 'A', B: 'B', TRIGGER: '트리거', MINUS: '−' } as const;
-type PadButton = keyof typeof DEFAULT_LABELS;
-
-const STYLE_BUTTONS: Record<PadStyle, readonly PadButton[]> = {
-  switch: ['MINUS', 'TRIGGER', 'A', 'B'],
-  wii: ['MINUS', 'TRIGGER'],
-};
 
 function loadStyle(): PadStyle {
   try {
@@ -65,6 +59,8 @@ interface StickTouch {
 export class ActionPad {
   readonly root = element('section', 'action hidden');
   private style: PadStyle = loadStyle();
+  private hold: ControllerView['hold'] = undefined;
+  private layout: PadLayout = padLayout(this.style, this.hold);
 
   private held = 0;
   /** Pressed since the last frame, so a quick tap is never lost between two. */
@@ -117,7 +113,7 @@ export class ActionPad {
 
     const cluster = element('div', 'action-buttons');
     const diamond = element('div', 'action-diamond');
-    for (const name of STYLE_BUTTONS.switch) {
+    for (const name of LAYOUT_BUTTONS.switch) {
       const button = element('button', `pad-button pad-${name.toLowerCase()}`, DEFAULT_LABELS[name]);
       const fingers = new Set<number>();
       this.fingers.set(name, fingers);
@@ -127,9 +123,13 @@ export class ActionPad {
     }
     cluster.append(diamond);
 
+    const wheel = element('div', 'action-wheel');
+    wheel.append(element('div', 'wheel-ring'), element('div', 'wheel-hint', '↺ 돌려서 조종 ↻'));
+    info.append(wheel);
+
     this.root.append(header, this.prompt, this.surface, cluster);
     this.root.addEventListener('contextmenu', (event) => event.preventDefault());
-    this.applyStyle();
+    this.applyLayout();
   }
 
   get stick(): StickValue {
@@ -147,6 +147,8 @@ export class ActionPad {
   }
 
   draw(view: ControllerView): void {
+    this.hold = view.hold;
+    this.refreshLayout();
     for (const [name, button] of this.buttons) {
       button.textContent = view.labels?.[name satisfies ButtonName] ?? DEFAULT_LABELS[name];
     }
@@ -177,24 +179,35 @@ export class ActionPad {
     this.release();
     this.style = style;
     saveStyle(style);
-    this.applyStyle();
-    if (style === 'wii') screen.orientation?.unlock?.();
+    this.refreshLayout();
+    this.applyLayout();
   }
 
-  private applyStyle(): void {
-    this.root.dataset['style'] = this.style;
+  /** A change of layout moves the buttons from under the fingers, so let go first. */
+  private refreshLayout(): void {
+    const next = padLayout(this.style, this.hold);
+    if (next === this.layout) return;
+    this.release();
+    this.layout = next;
+    this.applyLayout();
+    if (next === 'remote') screen.orientation?.unlock?.();
+  }
+
+  private applyLayout(): void {
+    this.root.dataset['layout'] = this.layout;
     for (const [style, button] of this.styleButtons) {
       button.classList.toggle('selected', style === this.style);
     }
     for (const [name, button] of this.buttons) {
-      button.classList.toggle('hidden', !STYLE_BUTTONS[this.style].includes(name));
+      button.classList.toggle('hidden', !LAYOUT_BUTTONS[this.layout].includes(name));
     }
   }
 
   private async enterFullscreen(): Promise<void> {
     try {
       await document.documentElement.requestFullscreen();
-      if (this.style !== 'switch') return;
+      // Turning a wheel must not turn the page with it; a remote is held upright.
+      if (this.layout === 'remote') return;
       // lock() is missing from TypeScript's DOM types; Android Chrome has it.
       const orientation = screen.orientation as ScreenOrientation & {
         lock?: (orientation: 'landscape') => Promise<void>;
