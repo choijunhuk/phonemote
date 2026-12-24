@@ -260,6 +260,7 @@ export class Ski extends ToyScene {
    * method looks at a gate, a corridor or a clock to decide what happened.
    */
   private react(events: readonly SkiEvent[]): void {
+    const worded = new Set<string>();
     for (const event of events) {
       switch (event.kind) {
         case 'grip':
@@ -287,12 +288,14 @@ export class Ski extends ToyScene {
             session.vibrate(event.playerId, event.penalty > 0 ? [40, 60, 120] : [25, 60, 25]);
           }
           this.view?.gate(event.index, event.passed, event.playerId);
-          this.view?.say(
-            event.playerId,
-            event.passed ? '통과!' : event.penalty > 0 ? `놓침 +${event.penalty.toFixed(0)}초` : '놓침',
-            event.passed ? '#8dff7a' : '#ff7a5c',
-            event.passed ? 0.75 : 1,
-          );
+          {
+            const word = event.passed ? '통과!' : event.penalty > 0 ? `놓침 +${event.penalty.toFixed(0)}초` : '놓침';
+            // Racers on one line get one word between them, not a smear of four.
+            if (!worded.has(word)) {
+              this.view?.say(event.playerId, word, event.passed ? '#8dff7a' : '#ff7a5c', event.passed ? 0.75 : 1);
+              worded.add(word);
+            }
+          }
           break;
         case 'steering':
           // Both edges matter: losing steering is a thing the player has to

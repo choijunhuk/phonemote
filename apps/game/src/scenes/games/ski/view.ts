@@ -90,6 +90,8 @@ export class SkiView {
   private focus = 0;
   private eyeX = 0;
   private spread = 0;
+  /** 0 behind the racers, 1 round in front of them at the finish. */
+  private swing = 0;
   private fast = 0;
   private streak = 0;
   private far = 1;
@@ -122,6 +124,7 @@ export class SkiView {
     this.focus = 0;
     this.eyeX = 0;
     this.spread = 0;
+    this.swing = 0;
   }
 
   gate(index: number, passed: boolean, playerId: number): void {
@@ -204,8 +207,8 @@ export class SkiView {
       if (!runner) return;
       const { actor } = runner;
       // Everyone starts on the same spot by the rules; stand them side by side
-      // until the run-in has spread them out, well before the first gate.
-      const lane = (i - (count - 1) / 2) * 2 * Math.max(0, 1 - racer.y / 24);
+      // and keep them a shoulder apart after, so equal lines do not stack.
+      const lane = (i - (count - 1) / 2) * 2 * Math.max(0.45, 1 - racer.y / 24);
       let x = racer.x + lane;
       let y = racer.y;
       let heading = Math.atan(racer.edge * CARVE);
@@ -290,7 +293,18 @@ export class SkiView {
         if (coast !== null) wide = Math.max(wide, Math.abs(actor.group.position.x - centre.x));
       }
       const off = 7 + wide * 1.6;
-      world.aim([centre.x + 2.5, centre.y + 3.2 + wide * 0.3, centre.z - off], [centre.x, centre.y + 2.7, centre.z], 2.2, dt, 40);
+      // Orbit: a straight line from behind to in front would pass through them.
+      this.swing = Math.min(1, this.swing + dt / 1.8);
+      const t = this.swing * this.swing * (3 - 2 * this.swing);
+      const angle = t * (Math.PI - Math.atan2(2.5, off));
+      const radius = Math.hypot(2.5, off);
+      world.aim(
+        [centre.x + Math.sin(angle) * radius, centre.y + 3.2 + wide * 0.3, centre.z + Math.cos(angle) * radius],
+        [centre.x, centre.y - 0.4 + 3.1 * t, centre.z - 6 * (1 - t)],
+        8,
+        dt,
+        40,
+      );
     } else {
       world.aim(
         [this.eyeX * 0.82, height + dist * GRADE, dist],
