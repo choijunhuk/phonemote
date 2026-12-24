@@ -475,7 +475,8 @@ export class KartHud {
       view.gauge.dataset['fill'] = String(fill);
       view.gauge.style.transform = `scaleX(${fill / 100})`;
     }
-    view.dash.dataset['level'] = String(kart.drift === 0 ? 0 : kart.driftLevel);
+    const level = String(kart.drift === 0 ? 0 : kart.driftLevel);
+    if (view.dash.dataset['level'] !== level) view.dash.dataset['level'] = level;
     view.pips.forEach((pip, i) => setFlag(pip, 'data-on', i < kart.boosters));
     setText(view.speed, String(shownSpeed(kart.speed)));
     setFlag(view.dash, 'data-boost', kart.boost > 0);
