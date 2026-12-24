@@ -431,8 +431,8 @@ export class Kart extends ArcadeScene {
       step: this.choice?.step ?? null,
       slots: this.choice?.slots.map((slot) => ({ ...slot })) ?? [],
       karts:
-        this.race?.karts.map(({ id, key, x, z, speed, lap, at, place, drift, driftLevel, boosters, item, finishedAt }) => ({
-          id, key, x, z, speed, lap, at, place, drift, driftLevel, boosters, item, finishedAt,
+        this.race?.karts.map(({ id, key, x, z, speed, steer, lap, at, place, drift, driftLevel, boosters, item, finishedAt }) => ({
+          id, key, x, z, speed, steer, lap, at, place, drift, driftLevel, boosters, item, finishedAt,
         })) ?? [],
       view: this.view?.stats() ?? null,
     };

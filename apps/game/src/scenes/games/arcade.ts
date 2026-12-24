@@ -16,8 +16,11 @@ type Button = Extract<GameAction, { kind: 'button_down' }>['button'];
 type Up = Extract<GameAction, { kind: 'pose' }>['up'];
 
 const TICK_S = 1 / 60;
-/** Ticks one frame may run. A slower machine slows the game down instead of freezing it. */
-const MAX_TICKS = 4;
+/**
+ * Ticks one frame may run, so the game keeps its speed down to eight frames a
+ * second. Slower than that it slows down instead of freezing.
+ */
+const MAX_TICKS = 8;
 /** CPUs beyond the four player colours. */
 const EXTRA_COLORS = ['#a55eea', '#c8d3e6'] as const;
 const MUTE_KEY = 'phonemote.arcadeMuted';

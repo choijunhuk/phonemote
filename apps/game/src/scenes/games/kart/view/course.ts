@@ -52,7 +52,7 @@ export interface Course {
   dispose(): void;
 }
 
-export function buildCourse(track: Track, theme: Theme): Course {
+export function buildCourse(track: Track, theme: Theme, low: boolean): Course {
   const { def } = track;
   const group = new Group();
   const trash: Array<BufferGeometry | Material | CanvasTexture> = [];
@@ -141,7 +141,7 @@ export function buildCourse(track: Track, theme: Theme): Course {
   posts(track, theme, pile, noRail);
   if (!theme.neon) pencilRails(track, theme, pile, noRail);
   pillars(track, theme, pile, inGap);
-  scatter(track, theme, pile, bright, GROUND);
+  scatter(track, theme, pile, bright, GROUND, low);
   const bulbs = arch(track, theme, pile);
   if (!pile.empty) {
     const solid = mesh(

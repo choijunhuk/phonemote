@@ -28,7 +28,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Shake } from '../../brawl/view/camera.js';
 import { Effects } from '../../brawl/view/effects.js';
-import { makeRenderer, photographToys } from '../../brawl/view/parts.js';
+import { cheapen, makeRenderer, photographToys } from '../../brawl/view/parts.js';
 import { loadToys, type ToyModels } from '../../brawl/view/toy.js';
 import type { SeatInfo } from '../../brawl/types.js';
 import { viewports } from '../hud.js';
@@ -158,7 +158,8 @@ export class RaceView {
     this.environment = generator.fromScene(studio, 0.04).texture;
     studio.dispose();
     generator.dispose();
-    this.scene.environment = this.environment;
+    // Reflections cost software a texture lookup per pixel; Lambert ignores them anyway.
+    if (!this.low) this.scene.environment = this.environment;
     this.renderer.setScissorTest(false);
     Object.assign(this.portraits, photographToys(this.renderer, models, this.environment));
     this.renderer.setScissorTest(true);
@@ -177,7 +178,8 @@ export class RaceView {
 
   private build(key: TrackKey): void {
     const theme = THEMES[key];
-    const course = buildCourse(trackOf(key), theme);
+    const course = buildCourse(trackOf(key), theme, this.low);
+    if (this.low) cheapen(course.group);
     const lights = new Group();
     const sun = new DirectionalLight(theme.sun.color, theme.sun.strength);
     if (!this.low) {
@@ -192,7 +194,7 @@ export class RaceView {
       sun.shadow.normalBias = 0.08;
       sun.shadow.radius = 4;
     }
-    lights.add(sun, sun.target, new HemisphereLight(theme.fill.sky, theme.fill.ground, theme.fill.strength));
+    lights.add(sun, sun.target, new HemisphereLight(theme.fill.sky, theme.fill.ground, theme.fill.strength * (this.low ? 2.3 : 1)));
     course.group.visible = lights.visible = false;
     this.scene.add(course.group, lights);
     this.worlds.set(key, { theme, course, lights, sun });
@@ -226,6 +228,7 @@ export class RaceView {
       const seat = seats.find((other) => other.id === kart.id);
       const label = kart.cpu ? 'CPU' : `P${kart.seat + 1}`;
       const model = new KartModel(this.models, kart.key, seat?.color ?? '#ffffff', label, this.world?.theme.neon ?? false);
+      if (this.low) cheapen(model.group);
       this.scene.add(model.group);
       this.karts.set(kart.id, new KartView(model, kart));
     }

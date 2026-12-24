@@ -28,7 +28,8 @@ export default defineConfig({
       // Chrome hides local addresses behind mDNS names, which a headless
       // browser talking to itself cannot always resolve. The pages are on one
       // machine, so the plain address is all either side needs.
-      args: ['--disable-features=WebRtcHideLocalIpsWithMdns'],
+      // Muted, because the games make noise and somebody is using this machine.
+      args: ['--disable-features=WebRtcHideLocalIpsWithMdns', '--mute-audio'],
     },
   },
   webServer: [

@@ -303,7 +303,8 @@ function monitor(pile: Pile, bright: Pile, theme: Theme): void {
   }
 }
 
-export function scatter(track: Track, theme: Theme, pile: Pile, bright: Pile, ground: number): void {
+/** `sparse` leaves the small things out, for a machine that draws in software. */
+export function scatter(track: Track, theme: Theme, pile: Pile, bright: Pile, ground: number, sparse: boolean): void {
   const roll = dice(theme.neon ? 90210 : 4242);
   const samples = track.samples.filter((_, i) => i % 3 === 0);
   let [left, right, near, far] = [Infinity, -Infinity, Infinity, -Infinity];
@@ -345,10 +346,10 @@ export function scatter(track: Track, theme: Theme, pile: Pile, bright: Pile, gr
       return;
     }
   };
-  place(keyboard, 400, 30);
+  if (!sparse) place(keyboard, 400, 30);
   place(lamp, 200, 20);
   place(lamp, 200, 20);
-  for (let i = 0; i < 58; i++) place(ORDINARY[i % ORDINARY.length]!, 24, i % 3 === 0 ? 8 : 42);
+  for (let i = 0; i < (sparse ? 16 : 58); i++) place(ORDINARY[i % ORDINARY.length]!, 24, i % 3 === 0 ? 8 : 42);
 
   const screen = new Pile();
   const lit = new Pile();

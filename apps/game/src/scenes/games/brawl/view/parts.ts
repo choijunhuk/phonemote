@@ -3,11 +3,15 @@ import {
   Color,
   DirectionalLight,
   HemisphereLight,
+  Mesh,
+  MeshLambertMaterial,
+  MeshStandardMaterial,
   PCFShadowMap,
   PerspectiveCamera,
   Scene,
   ShaderMaterial,
   WebGLRenderer,
+  type Object3D,
   type Texture,
 } from 'three';
 import { FIGHTER_KEYS, type FighterKey } from '../types.js';
@@ -19,17 +23,23 @@ import { Toy, type ToyModels } from './toy.js';
 
 const PORTRAIT = 320;
 
-/** A browser drawing in software cannot afford shadows, and neither can CI. */
-export function drawsInSoftware(renderer: WebGLRenderer): boolean {
-  const gl = renderer.getContext();
+/**
+ * A browser drawing in software cannot afford shadows, and neither can CI.
+ * Asked of a spare canvas, because antialiasing is decided when the real one is
+ * made and costs software the most of all.
+ */
+function drawsInSoftware(): boolean {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  if (!gl) return false;
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
   return /swiftshader|llvmpipe|software|basic render/i.test(name);
 }
 
 export function makeRenderer(host: HTMLElement): { renderer: WebGLRenderer; low: boolean } {
-  const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  const low = drawsInSoftware(renderer);
+  const low = drawsInSoftware();
+  const renderer = new WebGLRenderer({ antialias: !low, powerPreference: 'high-performance' });
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = !low;
@@ -39,6 +49,27 @@ export function makeRenderer(host: HTMLElement): { renderer: WebGLRenderer; low:
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
   host.appendChild(canvas);
   return { renderer, low };
+}
+
+/** Swap every physically based material under `root` for one software can afford. */
+export function cheapen(root: Object3D): void {
+  const swapped = new Map<MeshStandardMaterial, MeshLambertMaterial>();
+  root.traverse((node) => {
+    if (!(node instanceof Mesh) || !(node.material instanceof MeshStandardMaterial)) return;
+    const from: MeshStandardMaterial = node.material;
+    let to = swapped.get(from);
+    if (!to) {
+      const { color, map, emissive, emissiveMap, emissiveIntensity, vertexColors, side, transparent, opacity } = from;
+      to = new MeshLambertMaterial({
+        color, map, emissive, emissiveMap, emissiveIntensity, vertexColors, side, transparent, opacity,
+      });
+      // Whoever made the original lets go of it; the stand-in goes with it.
+      const stand = to;
+      from.addEventListener('dispose', () => stand.dispose());
+      swapped.set(from, to);
+    }
+    node.material = to;
+  });
 }
 
 export function bubbleMaterial(color: string): ShaderMaterial {

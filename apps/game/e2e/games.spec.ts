@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GAMES } from '../src/games.ts';
+import { columnsFor, moveFocus } from '../src/scenes/lobbyLayout.ts';
 
 /**
  * Every game, in every mode, played by keyboard stand-ins for thirty seconds of
@@ -47,7 +48,10 @@ interface Handle {
       isProcessing: boolean;
       update(time: number, delta: number): void;
       isActive(key: string): boolean;
-      getScene(key: string): { scene: { start(key: string, data: object): void } };
+      getScene(key: string): {
+        scene: { start(key: string, data: object): void };
+        debugState?(): unknown;
+      };
     };
   };
   readonly session: {
@@ -199,7 +203,7 @@ test('N in the lobby seats keyboard players in the room', async ({ page }) => {
 
 test('the arrow keys reach a game outside the first column', async ({ page }) => {
   // Left and right change the mode, so down is the only way across the grid.
-  // It used to circle the first column, and Bowling, the middle of the grid,
+  // It used to circle the first column, and a game in the middle of the grid
   // could not be started from the keyboard at all.
   const problems = watchForProblems(page);
   await page.goto('./?signal=local');
@@ -225,12 +229,23 @@ test('the arrow keys reach a game outside the first column', async ({ page }) =>
       }
     }, FRAME_MS);
   };
-  for (let count = 0; count < 4; count++) await press('ArrowDown');
-  await press('Enter');
-  const active = await page.evaluate(() =>
-    (window as TestWindow).phonemote?.game.scene.isActive('bowling'),
+  // Which games sit outside the first column depends on how many there are, so
+  // both the game and the number of presses come from the lobby's own tables.
+  const columns = columnsFor(GAMES.length);
+  const target = GAMES.findIndex(
+    (game, index) => index > columns && index % columns !== 0 && !game.calibration,
   );
-  expect(active, 'four presses of down and Enter should start Bowling').toBe(true);
+  const wanted = GAMES[target];
+  if (!wanted) throw new Error('no game outside the first column starts without calibration');
+  let presses = 0;
+  for (let at = 0; at !== target; at = moveFocus(at, GAMES.length, columns, 'down')) presses++;
+  for (let count = 0; count < presses; count++) await press('ArrowDown');
+  await press('Enter');
+  const active = await page.evaluate(
+    (key) => (window as TestWindow).phonemote?.game.scene.isActive(key),
+    wanted.key,
+  );
+  expect(active, `${presses} presses of down and Enter should start ${wanted.title}`).toBe(true);
   expect(problems).toEqual([]);
 });
 
@@ -240,6 +255,16 @@ test('a recorded phone trace replays from beside the page', async ({ page }) => 
   await waitForLobby(page, 1);
   expect(problems).toEqual([]);
 });
+
+/** The three.js games load over the network, in real time whatever the stepped clock says. */
+const ARCADE: readonly string[] = ['brawl', 'kart'];
+
+function arcadeScreen(page: Page, key: string): Promise<unknown> {
+  return page.evaluate((wanted) => {
+    const scene = (window as TestWindow).phonemote?.game.scene.getScene(wanted);
+    return (scene?.debugState?.() as { screen?: string } | undefined)?.screen;
+  }, key);
+}
 
 for (const game of GAMES) {
   for (const mode of game.modes) {
@@ -268,6 +293,11 @@ for (const game of GAMES) {
         { key: game.key, modeKey: mode.key, calibration: game.calibration, input: mode.input },
       );
 
+      const arcade = ARCADE.includes(game.key);
+      if (arcade) {
+        await play(page, 0.1, game.key, mode.minPlayers);
+        await expect.poll(() => arcadeScreen(page, game.key), { timeout: 60_000 }).toBe('select');
+      }
       await play(page, EARLY_SECONDS, game.key, mode.minPlayers);
       await page.screenshot({ path: `${SCREENS}/${game.key}-${mode.key}-early.png` });
       const result = await play(page, TOTAL_SECONDS - EARLY_SECONDS, game.key, mode.minPlayers);
@@ -275,6 +305,11 @@ for (const game of GAMES) {
 
       expect(result.error).toBeNull();
       expect(result.reached, 'the game scene never became active').toBe(true);
+      if (arcade) {
+        expect(['fight', 'race', 'results'], 'the players never got past the select screen').toContain(
+          await arcadeScreen(page, game.key),
+        );
+      }
       expect(problems).toEqual([]);
     });
   }
