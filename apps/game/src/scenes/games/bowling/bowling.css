@@ -1,0 +1,189 @@
+.bowl-sheet {
+  position: absolute;
+  top: calc(var(--u) * 1.8);
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  translate: -50% 0;
+}
+
+.bowl-table,
+.bowl-status,
+.bowl-reading {
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  border-radius: calc(var(--u) * 1.4);
+  box-shadow: calc(var(--u) * 0.6) calc(var(--u) * 0.7) 0 rgb(36 20 15 / 0.55);
+}
+
+.bowl-table {
+  overflow: hidden;
+}
+
+.bowl-row {
+  display: flex;
+  align-items: stretch;
+  font-variant-numeric: tabular-nums;
+}
+
+.bowl-row + .bowl-row {
+  border-top: calc(var(--u) * 0.3) solid var(--ink);
+}
+
+.bowl-row[data-active] {
+  background: #ffe58a;
+}
+
+.bowl-row[data-away] {
+  opacity: 0.55;
+}
+
+.bowl-who {
+  display: flex;
+  align-items: center;
+  width: calc(var(--u) * 13);
+  overflow: hidden;
+  padding: 0 calc(var(--u) * 0.8);
+  border-left: calc(var(--u) * 1.4) solid var(--pc);
+  font-size: calc(var(--u) * 2.6);
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.bowl-frame {
+  width: calc(var(--u) * 8.4);
+  border-left: calc(var(--u) * 0.3) solid var(--ink);
+}
+
+.bowl-frame:nth-child(11) {
+  width: calc(var(--u) * 11);
+}
+
+.bowl-frame[data-now] {
+  background: #fff;
+}
+
+.bowl-balls {
+  display: flex;
+  height: calc(var(--u) * 2.8);
+  border-bottom: calc(var(--u) * 0.2) solid rgb(36 20 15 / 0.35);
+}
+
+.bowl-ball {
+  flex: 1;
+  color: var(--tomato);
+  font-size: calc(var(--u) * 2.4);
+  font-weight: 900;
+  line-height: calc(var(--u) * 2.8);
+  text-align: center;
+}
+
+.bowl-ball + .bowl-ball {
+  border-left: calc(var(--u) * 0.2) solid rgb(36 20 15 / 0.35);
+}
+
+.bowl-total {
+  height: calc(var(--u) * 3);
+  font-size: calc(var(--u) * 2.3);
+  line-height: calc(var(--u) * 3);
+  text-align: center;
+}
+
+.bowl-score {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--u) * 10);
+  border-left: calc(var(--u) * 0.5) solid var(--ink);
+  font-size: calc(var(--u) * 4);
+  font-weight: 900;
+}
+
+.bowl-status {
+  margin-top: calc(var(--u) * 0.7);
+  padding: calc(var(--u) * 0.4) calc(var(--u) * 2.4);
+  font-size: calc(var(--u) * 2.7);
+}
+
+.bowl-readings {
+  position: absolute;
+  top: calc(var(--u) * 2);
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--u) * 2);
+}
+
+.bowl-reading {
+  min-width: calc(var(--u) * 34);
+  padding: calc(var(--u) * 0.8) calc(var(--u) * 1.6);
+  border-top: calc(var(--u) * 1.4) solid var(--pc);
+}
+
+.bowl-reading-name {
+  font-size: calc(var(--u) * 2.8);
+  font-weight: 900;
+}
+
+.bowl-reading-status {
+  font-size: calc(var(--u) * 2.4);
+  white-space: pre-line;
+}
+
+.bowl-reading-lines {
+  margin-top: calc(var(--u) * 0.5);
+  font-size: calc(var(--u) * 2);
+  font-variant-numeric: tabular-nums;
+  white-space: pre-line;
+  opacity: 0.85;
+}
+
+.tb-sticker.bowl-power {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: calc(var(--u) * 30);
+}
+
+.bowl-bar {
+  position: relative;
+  width: calc(var(--u) * 4);
+  height: calc(var(--u) * 28);
+  overflow: hidden;
+  background: #e7d6b4;
+  border: calc(var(--u) * 0.4) solid var(--ink);
+  border-radius: calc(var(--u) * 1.4);
+}
+
+.bowl-fill {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--tomato);
+}
+
+.bowl-fill[data-hot] {
+  background: #2ed573;
+}
+
+.bowl-peak {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: calc(var(--u) * 0.8);
+  background: var(--ink);
+}
+
+/* Three or four cards of frames: thinner, so the lane is still in the picture. */
+.bowl-table:has(.bowl-row:nth-child(3)) {
+  zoom: 0.8;
+}
+
+/* The big words go over the sign: the pins are still falling under them. */
+.bowl .tb-calls {
+  z-index: 3;
+  padding-bottom: calc(var(--u) * 30);
+}
