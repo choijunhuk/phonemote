@@ -91,12 +91,17 @@ export function removePerson(state: SelectState, id: number): void {
   fillCpus(state);
 }
 
-function taken(state: SelectState, key: FighterKey): boolean {
+/** What both select screens have: people, what they look at, and whether they took it. */
+interface Picking {
+  readonly slots: ReadonlyArray<{ readonly cursor: FighterKey; readonly ready: boolean }>;
+}
+
+function taken(state: Picking, key: FighterKey): boolean {
   return state.slots.some((s) => s.ready && s.cursor === key);
 }
 
 /** The first fighter nobody has, looking from `from` in `step`'s direction. */
-function free(state: SelectState, from: FighterKey, step: 1 | -1): FighterKey {
+export function free(state: Picking, from: FighterKey, step: 1 | -1): FighterKey {
   const n = FIGHTER_KEYS.length;
   const start = FIGHTER_KEYS.indexOf(from);
   for (let i = 0; i < n; i += 1) {
@@ -106,7 +111,7 @@ function free(state: SelectState, from: FighterKey, step: 1 | -1): FighterKey {
   return from;
 }
 
-function neighbour(key: FighterKey, step: number): FighterKey {
+export function neighbour(key: FighterKey, step: number): FighterKey {
   const n = FIGHTER_KEYS.length;
   return FIGHTER_KEYS[(FIGHTER_KEYS.indexOf(key) + step + n) % n] as FighterKey;
 }

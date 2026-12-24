@@ -1,4 +1,4 @@
-import { avatarOf, chooseAvatar, nextAvatar } from '../../avatars.js';
+import { avatarOf, nextAvatar } from '../../avatars.js';
 import { session, type ControllerView, type SessionPlayer } from '../../session.js';
 import { ArcadeScene, type Seat } from './arcade.js';
 import type { Portraits } from './brawl/hud.js';
@@ -145,19 +145,8 @@ export class Party extends ArcadeScene {
     return Array.from({ length: count }, (_, i) => ({ id: 101 + i, key: keys[i]!, cpu: true as const }));
   }
 
-  /** Nobody is the same toy as anybody before them. */
-  private unclash(people: readonly number[]): void {
-    const seen: number[] = [];
-    for (const id of people) {
-      if (seen.some((other) => avatarOf(other) === avatarOf(id))) nextAvatar(id, 1, people);
-      else chooseAvatar(id, avatarOf(id));
-      seen.push(id);
-    }
-  }
-
   private tickSelect(): void {
     const people = this.people();
-    this.unclash(people);
     for (const id of this.ready) if (!people.includes(id)) this.ready.delete(id);
     if (people.length === 0) {
       this.countdown = this.cpus = 0;
@@ -174,7 +163,7 @@ export class Party extends ArcadeScene {
       const y = Math.abs(pad.y) > 0.55 ? Math.sign(pad.y) : 0;
       last.wait -= 1;
       if (x !== 0 && !this.ready.has(id) && (x !== last.x || last.wait <= 0)) {
-        nextAvatar(id, x as 1 | -1, people);
+        nextAvatar(id, x as 1 | -1, session.players.map((player) => player.id));
         last.wait = REPEAT;
         this.audio?.play('move');
       }
@@ -571,7 +560,8 @@ export class Party extends ArcadeScene {
     if (this.screen === 'loading' || !state) {
       return { ...base, labels: buttons, headline: '책상 파티', detail: '불러오는 중' };
     }
-    const me = state.runners.find((runner) => runner.id === player.id);
+    // The seat of somebody who left goes to the next phone; their score does not.
+    const me = this.gone.has(player.id) ? undefined : state.runners.find((runner) => runner.id === player.id);
     if (this.screen === 'results') {
       const place = me?.place ?? 0;
       return {
@@ -598,7 +588,6 @@ export class Party extends ArcadeScene {
         detail: state.mode === 'practice' ? '한 번 더 간다' : `+${me.won}점 · ${standing}`,
       };
     }
-    if (me.cpu) return { ...base, labels, headline: 'CPU가 대신 하는 중', detail: '다음 판부터 다시 참가' };
     if (me.out) return { ...base, labels, headline: '아웃! 구경 중', detail: `다음 라운드에 다시 · ${standing}` };
     const bomb = state.game.key === 'bomb' && state.game.bombs.some((other) => other.holder === me.id);
     const lives = state.game.key === 'rope' ? (state.game.spare?.includes(me.id) ? '목숨 2' : '목숨 1') : null;

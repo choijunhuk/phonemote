@@ -23,7 +23,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { paint } from '../../brawl/view/stage.js';
 import { dice } from '../../kart/view/build.js';
 import type { ToyWorld } from '../../table/world.js';
-import { CELL_SIZE, SEATS, TILE_SIZE, TRAY, type PartyGameKey, type PartyState } from '../types.js';
+import { SHAKE } from '../games/tiles.js';
+import { CELL_SIZE, COIN_BLINK, SEATS, TILE_SIZE, TRAY, type PartyGameKey, type PartyState } from '../types.js';
 
 /**
  * The biscuit tin every game is played in, the desk round it, and the six
@@ -220,9 +221,9 @@ export function tilesFloor(state: PartyState): Floor {
         dummy.scale.setScalar(size);
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
-        // Turns red and warm before it goes.
+        // Browner the more it is worn, red and warm under somebody's feet.
         tint.set(COLORS_TILE[(i * 7) % COLORS_TILE.length]!);
-        if (cracked) tint.lerp(new Color('#7a3a1e'), 0.35);
+        if (cracked) tint.lerp(new Color('#7a3a1e'), 0.7 - 0.45 * Math.min(1, tile.left / SHAKE));
         if (shaking) tint.lerp(new Color('#ff3b30'), 0.55 + 0.45 * Math.sin(time * 18));
         mesh.setColorAt(i, tint);
         dummy.position.y = y + 0.26;
@@ -624,7 +625,7 @@ export class Coins {
       const mesh = this.meshes[kind]!;
       const n = counts[kind]!;
       // Blinks before it goes.
-      if (n >= MAX_COINS || (coin.left < 90 && Math.floor(coin.left / 8) % 2 === 0)) continue;
+      if (n >= MAX_COINS || (coin.left < COIN_BLINK && Math.floor(coin.left / 8) % 2 === 0)) continue;
       const y = Math.max(0.45, coin.y + coin.vy * (alpha - 1) / 60);
       // Tipped to the camera, rocking: the face is always in view.
       this.euler.set(0.75, Math.sin(time * 4 + coin.id) * 0.7, 0, 'YXZ');

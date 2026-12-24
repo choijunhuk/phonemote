@@ -1,8 +1,9 @@
 import { TRACK_KEYS, type DriverKey, type KartSelectState, type RaceConfig, type TrackKey } from './types.js';
+import { free, neighbour } from '../brawl/select.js';
 import { FIGHTER_KEYS, pickStep } from '../brawl/types.js';
 
 /**
- * Before the race: everybody picks a toy (the same one twice is fine), then
+ * Before the race: everybody picks a toy that nobody else has taken, then
  * anybody flips the track and the first person says go.
  */
 
@@ -44,7 +45,7 @@ export function addPerson(state: KartSelectState, id: number, liked?: DriverKey)
   const room = state.mode === 'versus' ? KARTS : 1;
   if (slots.length >= room || slots.some((s) => s.id === id)) return false;
   const seat = [0, 1, 2, 3, 4, 5].find((n) => slots.every((s) => s.seat !== n)) as number;
-  const cursor = liked ?? (FIGHTER_KEYS[seat % FIGHTER_KEYS.length] as DriverKey);
+  const cursor = free(state, liked ?? (FIGHTER_KEYS[seat % FIGHTER_KEYS.length] as DriverKey), 1);
   slots.push({ id, seat, cpu: false, cursor, ready: false, dir: 0, wait: 0 });
   slots.sort((a, b) => a.seat - b.seat);
   state.step = 'driver';
@@ -94,13 +95,14 @@ export function stepKartSelect(state: KartSelectState, inputs: ReadonlyMap<numbe
         continue;
       }
       if (dir !== 0) {
-        const n = FIGHTER_KEYS.length;
-        slot.cursor = FIGHTER_KEYS[(FIGHTER_KEYS.indexOf(slot.cursor) + dir + n) % n] as DriverKey;
+        slot.cursor = free(state, neighbour(slot.cursor, dir), dir < 0 ? -1 : 1);
         events.push({ kind: 'move', id: slot.id });
       }
       if (input?.confirm) {
         slot.ready = true;
         events.push({ kind: 'ready', id: slot.id });
+        // Whoever was looking at the same one looks at the next.
+        for (const other of slots) if (!other.ready) other.cursor = free(state, other.cursor, 1);
       }
       continue;
     }

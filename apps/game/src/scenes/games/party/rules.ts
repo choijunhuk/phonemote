@@ -161,13 +161,13 @@ export function skipIntro(state: PartyState): void {
   if (state.phase === 'intro' && state.tick >= SKIP_AFTER) state.tick = Math.max(state.tick, INTRO_TICKS);
 }
 
-/** The phone is gone: out of this round, and a bot's body from the next. */
+/** The phone is gone: out of a round that is under way, and a bot's body in every other. */
 export function leave(state: PartyState, id: number): void {
   const party = state as Party;
   const body = party.runners.find((r) => r.id === id);
   if (!body || body.cpu) return;
   body.cpu = true;
-  if (party.phase === 'scored' || party.phase === 'over' || body.out) return;
+  if (party.phase !== 'play' || body.out) return;
   body.out = true;
   body.outAt = party.clock;
   body.lunge = 0;

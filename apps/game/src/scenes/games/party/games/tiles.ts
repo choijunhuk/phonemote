@@ -104,9 +104,12 @@ export const tiles: GameRules = {
       const i = left[Math.floor(random(state) * left.length)] as number;
       const tile = floor.tiles[i] as Tile;
       floor.doomed[i] = true;
-      if (tile.mood === 'whole') events.push({ kind: 'crack', tile: i });
+      // One that is worn already does not last longer for it.
+      if (tile.mood === 'whole') {
+        events.push({ kind: 'crack', tile: i });
+        tile.left = CRUMBLE_WARN;
+      }
       tile.mood = 'shaking';
-      tile.left = CRUMBLE_WARN;
     }
   },
   spot(state) {

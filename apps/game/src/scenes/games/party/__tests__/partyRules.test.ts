@@ -452,8 +452,20 @@ describe('practice', () => {
   });
 });
 
+describe('a floor coming apart by itself', () => {
+  it('does not give a worn tile more time', () => {
+    const state = playing('tiles', 2);
+    if (state.game.key !== 'tiles') return;
+    for (const tile of state.game.tiles) Object.assign(tile, { mood: 'shaking', left: 5 });
+    state.clock = 25 * TICK_HZ;
+    run(state, 60);
+    expect(Math.max(...state.game.tiles.map((tile) => tile.left))).toBeLessThanOrEqual(5);
+    expect(state.game.tiles.some((tile) => tile.mood === 'gone')).toBe(true);
+  });
+});
+
 describe('leave', () => {
-  it('works in every phase: out for the round, a bot afterwards', () => {
+  it('puts them out of a round under way; in every other phase a bot plays on', () => {
     for (const phase of ['intro', 'count', 'play', 'scored', 'over'] as const) {
       const state = make(3);
       for (let i = 0; i < 60 * 600 && state.phase !== phase; i += 1) stepParty(state, new Map());
@@ -462,15 +474,27 @@ describe('leave', () => {
       leave(state, 1);
       leave(state, 99);
       expect(one(state).cpu).toBe(true);
-      expect(one(state).out).toBe(phase === 'scored' || phase === 'over' ? wasOut : true);
+      expect(one(state).out).toBe(phase === 'play' ? true : wasOut);
       const events = run(state, 1);
-      if (!wasOut && (phase === 'intro' || phase === 'count' || phase === 'play')) {
-        expect(of(events, 'out')).toContainEqual({ kind: 'out', id: 1, by: null });
-      }
+      expect(of(events, 'out')).toEqual(phase === 'play' && !wasOut ? [{ kind: 'out', id: 1, by: null }] : []);
       if (phase === 'over') continue;
       for (let i = 0; i < 60 * 100 && !(state.round > 0 && state.phase === 'play'); i += 1) run(state, 1);
       if (state.round > 0) expect(one(state).out).toBe(false);
     }
+  });
+
+  it('does not hand a bomb to the last one standing', () => {
+    const state = playing('bomb', 2);
+    run(state, 60);
+    if (state.game.key !== 'bomb') return;
+    const bomb = state.game.bombs[0] as Live;
+    bomb.left = 1;
+    const winner = bomb.holder === 1 ? 2 : 1;
+    leave(state, bomb.holder);
+    const events = run(state, 1);
+    expect(of(events, 'boom')).toEqual([]);
+    expect(state.phase).toBe('scored');
+    expect(state.runners.find((r) => r.id === winner)).toMatchObject({ out: false, place: 1 });
   });
 
   it('hands on the bomb of somebody who leaves', () => {

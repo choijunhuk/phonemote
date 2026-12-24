@@ -50,6 +50,8 @@ export const bomb: GameRules = {
       let holder = here.find((r) => r.id === b.holder);
       // Its holder left: somebody else gets what is left of the fuse.
       if (!holder) {
+        // Whoever is left on their own has won.
+        if (here.length === 1 && state.mode !== 'practice') continue;
         const free = here.filter((r) => !table.bombs.some((o) => o.holder === r.id));
         holder = free[Math.floor(random(state) * free.length)];
         if (!holder) continue;

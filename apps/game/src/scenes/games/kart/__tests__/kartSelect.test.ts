@@ -78,4 +78,17 @@ describe('kart select', () => {
     step(state, { 1: { y: 1 } });
     expect(state.slots[0]!.cursor).toBe('mochi');
   });
+
+  it('never lets two people take the same toy', () => {
+    const state = createKartSelect('versus', [1, 2, 3], () => 'mochi');
+    step(state, { 1: { confirm: true } });
+    expect(state.slots.map((s) => s.cursor)).toEqual(['mochi', 'pepper', 'pepper']);
+    // Back over the one that is gone.
+    step(state, { 2: { x: -1 } });
+    expect(state.slots[1]!.cursor).toBe('bolt');
+    step(state, { 2: { confirm: true }, 3: { confirm: true } });
+    expect(new Set(state.slots.map((s) => s.cursor)).size).toBe(3);
+    addPerson(state, 4, 'mochi');
+    expect(state.slots[3]!.cursor).not.toBe('mochi');
+  });
 });

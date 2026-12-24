@@ -11,6 +11,8 @@ import type { FighterKey } from '../brawl/types.js';
  */
 
 export const TICK_HZ = 60;
+/** A coin blinks for its last ticks. */
+export const COIN_BLINK = 90;
 export const SEATS = 10;
 /** The tray's radius. Every game is played inside it. */
 export const TRAY = 10;

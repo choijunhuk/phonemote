@@ -2,7 +2,7 @@ import { CLEARANCE, SPEED, clamp, random, type Body, type Party } from './body.j
 import type { Falling } from './games/coins.js';
 import { HIGH, LOW, halfTurn } from './games/rope.js';
 import { tileAt } from './games/tiles.js';
-import { NO_INPUT, TICK_HZ, TRAY, type PartyInput, type PartyState, type Tile } from './types.js';
+import { COIN_BLINK, NO_INPUT, TICK_HZ, TRAY, type PartyInput, type PartyState, type Tile } from './types.js';
 
 /**
  * A CPU that plays like a person at a party: it sees late, aims loosely,
@@ -279,8 +279,8 @@ function coinsBrain(bot: PartyBot, state: Party, self: Body, others: Body[], fre
     let best = 0;
     for (const coin of list) {
       const d = Math.hypot(coin.x - self.x, coin.z - self.z);
-      // Gone before it gets there is not worth setting out for.
-      if (coin.left < (d / SPEED) * TICK_HZ) continue;
+      // Gone before it gets there is not worth setting out for. It shows by blinking.
+      if (coin.left < COIN_BLINK && coin.left < (d / SPEED) * TICK_HZ) continue;
       const closer = others.filter((o) => Math.hypot(coin.x - o.x, coin.z - o.z) < d * 0.8).length;
       const value = (coin.worth === 5 ? 3 : 1) / ((d + 1.2) * (1 + closer * bot.level * 0.6));
       if (value * (1 + random(bot) * (1 - bot.level)) > best) {
