@@ -360,3 +360,39 @@ for (const game of GAMES) {
     });
   }
 }
+
+for (const [key, mode] of [['party', 'versus'], ['statue-race', 'party'], ['freeze-frame', 'party']] as const) {
+  test(`${key} with all ten seats taken: ${TOTAL_SECONDS}s without an error`, async ({ page }) => {
+    test.setTimeout(180_000);
+    const problems = watchForProblems(page);
+    await page.goto('./?signal=local&fake=10');
+    await waitForLobby(page, 10);
+    await page.evaluate(
+      ({ gameKey, modeKey }) => {
+        const w = window as TestWindow;
+        const handle = w.phonemote;
+        if (!handle) throw new Error('the page handle is missing');
+        handle.game.loop.sleep();
+        handle.game.scene.getScene('lobby').scene.start(gameKey, { mode: modeKey, next: gameKey });
+        w.e2e = { now: performance.now(), frame: 0, reached: false, left: false };
+      },
+      { gameKey: key, modeKey: mode },
+    );
+    await waitUntilLoaded(page, key, 10);
+    if (SELECTS.includes(key)) {
+      // The keyboard has keys for four; the other six are ready by hand.
+      await page.evaluate((gameKey) => {
+        const scene = (window as TestWindow).phonemote?.game.scene.getScene(gameKey) as unknown as { ready: Set<number> };
+        for (let id = 1; id <= 10; id += 1) scene.ready.add(id);
+      }, key);
+    }
+    await play(page, EARLY_SECONDS, key, 10);
+    await page.screenshot({ path: `${SCREENS}/${key}-ten-early.png` });
+    const result = await play(page, TOTAL_SECONDS - EARLY_SECONDS, key, 10);
+    await page.screenshot({ path: `${SCREENS}/${key}-ten-late.png` });
+    expect(result.error).toBeNull();
+    expect(result.reached).toBe(true);
+    if (SELECTS.includes(key)) expect(await screenOf(page, key)).not.toBe('select');
+    expect(problems).toEqual([]);
+  });
+}
