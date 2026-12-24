@@ -1,6 +1,7 @@
 import { avatarOf } from '../../avatars.js';
 import type { GameAction } from '../../input/types.js';
 import { session, type ControllerView, type SessionPlayer } from '../../session.js';
+import { FIGHTER_KEYS } from './brawl/types.js';
 import { ToyScene } from './layer.js';
 import { TableAudio } from './table/audio.js';
 import { TableHud, type CardInfo, type ResultRow } from './table/hud.js';
@@ -78,7 +79,6 @@ export class Tennis extends ToyScene {
     if (this.hud !== hud) return;
     const world = new ToyWorld(stageBehind(layer));
     this.world = world;
-    const { FIGHTER_KEYS } = await import('./brawl/types.js');
     await world.load(FIGHTER_KEYS, (done) => hud.progress(done));
     if (this.world !== world) return;
     this.view = new View(world, this.state.config.players === 1);
@@ -150,7 +150,7 @@ export class Tennis extends ToyScene {
       audio.play('hit', 0.35 + power * 0.65);
       if (power > 0.75) audio.play('boom', 0.6);
       session.vibrate(action.playerId, [Math.round(25 + power * 55)]);
-      const { x, y } = { x: (this.state.ball.x - 0.5) * 16, y: 3.6 };
+      const x = (this.state.ball.x - 0.5) * 16;
       const [word, color] = late
         ? ['간신히!', '#8fe0ff']
         : power > 0.75
@@ -160,7 +160,7 @@ export class Tennis extends ToyScene {
             : power > 0.5
               ? ['나이스!', '#6be35a']
               : ['통!', '#ffc61a'];
-      if (!result.upgraded || power > 0.5) world.pop(word, [x, y, 0], color, power > 0.75 ? 1.5 : 1.05);
+      if (!result.upgraded || power > 0.5) world.pop(word, [x, 3.6, 0], color, power > 0.75 ? 1.5 : 1.05);
       session.log(`타격 P${side} ${Math.round(action.peakRate)}°/s (파워 ${power.toFixed(2)}) ${action.direction8} → 속도 ${this.state.ball.vx.toFixed(2)}`);
     } else if (result.miss !== null) {
       // Only when a live ball was genuinely missed: the rules report no miss

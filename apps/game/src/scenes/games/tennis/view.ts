@@ -258,6 +258,12 @@ export class CourtView {
   setCast(entrants: readonly Entrant[]): void {
     for (const player of this.players) this.world.dismiss(player.actor);
     this.players.length = 0;
+    // An actor does not own what it holds.
+    for (const held of this.rackets) {
+      const mesh = held.children[0] as Mesh;
+      mesh.geometry.dispose();
+      (mesh.material as MeshStandardMaterial).dispose();
+    }
     this.rackets.length = 0;
     entrants.forEach((entrant, i) => {
       const side: Side | null = i === 0 ? 1 : i === 1 && !this.practice ? 2 : null;
