@@ -1,8 +1,12 @@
-import type Phaser from 'phaser';
-import { session } from '../../session.js';
-import { BaseGameScene } from './BaseGameScene.js';
+import { avatarOf } from '../../avatars.js';
 import type { GameAction } from '../../input/types.js';
-import { sfx } from '../../ui/audio.js';
+import { session, type ControllerView, type SessionPlayer } from '../../session.js';
+import { FIGHTER_KEYS } from './brawl/types.js';
+import { ToyScene } from './layer.js';
+import { TableAudio } from './table/audio.js';
+import { TableHud, type CardInfo, type ResultRow } from './table/hud.js';
+import type { ToyWorld } from './table/world.js';
+import type { CourtView } from './tennis/view.js';
 import {
   HIT_ZONE,
   createTennis,
@@ -17,393 +21,377 @@ import {
 /**
  * Tennis (ARCHITECTURE.md 11, Phase 3).
  *
- * All rules live in tennisState.ts; this scene draws them and translates
- * GameActions into swings. It never sees a sensor frame (P4).
+ * All rules live in tennisState.ts; the picture is tennis/view.ts. This scene
+ * turns GameActions into swings and tells the view, the HUD, the sound and the
+ * phones what came of them. It never sees a sensor frame (P4).
  */
 
-const COURT_MARGIN = 0.08;
-
 const MISS_TEXT = {
-  early: '너무 빨랐음',
-  late: '너무 늦었음',
-  'not-your-turn': '상대 서브',
+  early: '너무 빨라!',
+  late: '늦었다!',
+  'not-your-turn': '상대 서브!',
 } as const;
 
-export class Tennis extends BaseGameScene {
+/** Real seconds of slow motion after a point, and how slow. */
+const SLOW_SECONDS = 0.55;
+const SLOW_RATE = 0.3;
+/** Seconds the last point is looked at before the results cover it. */
+const FINISH_LOOK = 1.8;
+
+export class Tennis extends ToyScene {
   private state: TennisState = createTennis();
-  private lastPlayerCount = 0;
-  private ball!: Phaser.GameObjects.Arc;
-  private readonly rackets = new Map<Side, Phaser.GameObjects.Rectangle>();
-  private readonly bands = new Map<Side, Phaser.GameObjects.Rectangle>();
-  private scoreText!: Phaser.GameObjects.Text;
-  private phaseText!: Phaser.GameObjects.Text;
-  private rallyText!: Phaser.GameObjects.Text;
+  private world: ToyWorld | null = null;
+  private view: CourtView | null = null;
+  private hud: TableHud | null = null;
+  private audio: TableAudio | null = null;
   private lastPhase: TennisState['phase'] = 'serve';
-  private lastShakeAt = 0;
-  private waiting = false;
-  private swingFeedback!: Phaser.GameObjects.Text;
-  private modeText!: Phaser.GameObjects.Text;
-  private readingText!: Phaser.GameObjects.Text;
+  private cast = '';
+  private slow = 0;
+  private sinceOver = 0;
+  private paused = false;
+  private reading: string | null = null;
+  private practiceSticker: HTMLElement | null = null;
 
   constructor() {
     super('tennis');
   }
 
-  protected build(): void {
-    // The mode comes from the lobby now. Guessing it from the number of
-    // connected phones meant two phones could never practise and one phone
-    // could never play a match (ARCHITECTURE.md 7.4).
+  protected async boot(layer: HTMLElement): Promise<void> {
+    this.reset();
+    this.world = null;
+    this.view = null;
+    this.cast = '';
+    const hud = new TableHud(layer, '데스크 테니스');
+    this.hud = hud;
+    this.audio = new TableAudio();
+    this.practiceSticker = null;
+    if (this.state.config.players === 1) {
+      this.practiceSticker = hud.sticker('left');
+      this.practiceSticker.style.whiteSpace = 'pre-line';
+      this.practiceSticker.hidden = true;
+    }
+    hud.progress(0);
+
+    const [{ ToyWorld }, { CourtView: View }] = await Promise.all([
+      import('./table/world.js'),
+      import('./tennis/view.js'),
+    ]);
+    if (this.hud !== hud) return;
+    const world = new ToyWorld(stageBehind(layer));
+    this.world = world;
+    await world.load(FIGHTER_KEYS, (done) => hud.progress(done));
+    if (this.world !== world) return;
+    this.view = new View(world, this.state.config.players === 1);
+    this.seat();
+    hud.progress(null);
+    this.audio?.music('sport');
+    this.audio?.play('whistle');
+  }
+
+  private reset(): void {
+    // The mode comes from the lobby. Guessing it from the number of connected
+    // phones meant two phones could never practise (ARCHITECTURE.md 7.4).
     this.state = createTennis({ players: this.mode === 'versus' ? 2 : 1 });
-    this.lastPlayerCount = session.presentPlayers.length;
     this.lastPhase = this.state.phase;
-    this.waiting = false;
-    this.lastShakeAt = 0;
-    this.drawCourt();
+    this.slow = 0;
+    this.sinceOver = 0;
+    this.paused = false;
+    this.reading = null;
+  }
+
+  private seat(): void {
+    const players = session.players.slice(0, 4);
+    const cast = players.map((player) => `${player.id}:${avatarOf(player.id)}:${player.color}`).join();
+    if (cast === this.cast) return;
+    this.cast = cast;
+    this.view?.setCast(players.map((player) => ({ id: player.id, key: avatarOf(player.id), name: player.name, color: player.color })));
+  }
+
+  protected override onRoster(): void {
+    this.seat();
   }
 
   protected override onGameAction(action: GameAction): void {
-    {
-      if (action.kind === 'swing') {
-        // Resolved per swing: a phone that joined after this scene started, or
-        // rejoined with a new id, would otherwise have every swing silently
-        // thrown away — which looks exactly like the swing never being seen.
-        const side = this.sideFor(action.playerId);
-        if (!side) {
-          session.log(`스윙 무시 P${action.playerId} (자리 없음)`);
-          return;
-        }
-        // Practice is one player against a wall. A second phone in the room is
-        // a spectator, not the wall's arm.
-        if (this.state.config.players === 1 && side !== 1) {
-          session.log(`스윙 무시 P${action.playerId} (연습은 P1만)`);
-          return;
-        }
-        const result = swing(
-          this.state,
-          side,
-          action.peakRate,
-          action.direction8,
-          action.direction,
-        );
-        // Power comes from the peak rate, not from strength: strength saturates
-        // where a real swing begins, so it was 1.0 every time and every hit
-        // sounded, buzzed and shook identically.
-        const power = swingPower(action.peakRate);
-        if (this.mode === 'practice') {
-          this.readingText.setText(
-            `속도 ${Math.round(action.peakRate)}°/s   파워 ${power.toFixed(2)}   ` +
-              `방향 ${action.direction8}   회전 y${action.rotation.yaw.toFixed(0)} ` +
-              `p${action.rotation.pitch.toFixed(0)} r${action.rotation.roll.toFixed(0)}`,
-          );
-        }
-        if (result.hit) {
-          sfx.hit(power);
-          session.vibrate(action.playerId, [Math.round(25 + power * 55)]);
-          // Only a genuinely hard shot is worth shaking the screen for, and
-          // never twice inside 200 ms: two shakes on top of each other read as
-          // the picture breaking rather than as the ball being hit hard.
-          if (power > 0.7 && this.time.now - this.lastShakeAt > 200) {
-            this.lastShakeAt = this.time.now;
-            this.cameras.main.shake(90, 0.004 + power * 0.006);
-          }
-          this.showSwingFeedback('맞음', '#2ed573', side);
-          session.log(
-            `타격 P${side} ${Math.round(action.peakRate)}°/s (파워 ${power.toFixed(2)}) ` +
-              `${action.direction8} → 속도 ${this.state.ball.vx.toFixed(2)}`,
-          );
-        } else if (result.miss !== null) {
-          // Only when a live ball was genuinely missed. The state machine
-          // reports no miss during a point or after the match, and printing
-          // "too late" while the player is celebrating a point is a lie.
-          sfx.whiff();
-          // 15 ms is below what an Android motor can even spin up to, so a
-          // whiff and a dead phone felt identical in the hand.
-          session.vibrate(action.playerId, [25, 45, 25]);
-          this.showSwingFeedback(MISS_TEXT[result.miss], '#ffa502', side);
-          session.log(
-            `빗나감 P${side} ${result.miss ?? '?'} 공x ${this.state.ball.x.toFixed(2)} ` +
-              `속도 ${this.state.ball.vx.toFixed(2)}`,
-          );
-        }
-        return;
-      }
-      if (action.kind === 'button_down' && action.button === 'A' && this.state.phase === 'gameover') {
-        this.scene.start('lobby');
-      }
+    // Swings made at the loading screen were not meant for the first serve.
+    if (!this.view) return;
+    if (action.kind === 'button_down' && action.button === 'A') {
+      if (this.state.phase === 'gameover' && this.sinceOver > FINISH_LOOK) this.rematch();
+      return;
+    }
+    if (action.kind !== 'swing' || this.paused) return;
+    // Resolved per swing: a phone that joined after this scene started, or
+    // rejoined with a new id, would otherwise have every swing silently thrown
+    // away — which looks exactly like the swing never being seen.
+    const side = this.sideFor(action.playerId);
+    if (!side) {
+      session.log(`스윙 무시 P${action.playerId} (자리 없음)`);
+      return;
+    }
+    // Practice is one player against a wall. A second phone is a spectator.
+    if (this.state.config.players === 1 && side !== 1) {
+      session.log(`스윙 무시 P${action.playerId} (연습은 P1만)`);
+      return;
+    }
+    const late = this.state.ball.x < 0 || this.state.ball.x > 1;
+    const result = swing(this.state, side, action.peakRate, action.direction8, action.direction);
+    // Power comes from the peak rate, not from strength, which saturates where
+    // a real swing begins.
+    const power = swingPower(action.peakRate);
+    if (this.mode === 'practice') {
+      this.reading =
+        `속도 ${Math.round(action.peakRate)}°/s\n파워 ${Math.round(power * 100)}%   방향 ${action.direction8}\n` +
+        `회전 y${action.rotation.yaw.toFixed(0)} p${action.rotation.pitch.toFixed(0)} r${action.rotation.roll.toFixed(0)}`;
+    }
+    const { view, world, audio } = this;
+    if (!world || !audio) return;
+    if (result.hit) {
+      view.hit(this.state, side, action.peakRate, result.served);
+      audio.play('whoosh', power);
+      audio.play('hit', 0.35 + power * 0.65);
+      if (power > 0.75) audio.play('boom', 0.6);
+      session.vibrate(action.playerId, [Math.round(25 + power * 55)]);
+      const x = (this.state.ball.x - 0.5) * 16;
+      const [word, color] = late
+        ? ['간신히!', '#8fe0ff']
+        : power > 0.75
+          ? ['스매시!', '#ff7a2b']
+          : power < 0.25
+            ? ['로브', '#8fe0ff']
+            : power > 0.5
+              ? ['나이스!', '#6be35a']
+              : ['통!', '#ffc61a'];
+      if (!result.upgraded || power > 0.5) world.pop(word, [x, 3.6, 0], color, power > 0.75 ? 1.5 : 1.05);
+      session.log(`타격 P${side} ${Math.round(action.peakRate)}°/s (파워 ${power.toFixed(2)}) ${action.direction8} → 속도 ${this.state.ball.vx.toFixed(2)}`);
+    } else if (result.miss !== null) {
+      // Only when a live ball was genuinely missed: the rules report no miss
+      // during a point or after the match.
+      view.whiff(side);
+      audio.play('whoosh', 0.2);
+      // 15 ms is below what an Android motor can spin up to, so a whiff and a
+      // dead phone felt identical in the hand.
+      session.vibrate(action.playerId, [25, 45, 25]);
+      world.pop(MISS_TEXT[result.miss], [side === 1 ? -5.5 : 5.5, 3.4, 0], '#ff9f43', 0.95);
+      session.log(`빗나감 P${side} ${result.miss} 공x ${this.state.ball.x.toFixed(2)} 속도 ${this.state.ball.vx.toFixed(2)}`);
     }
   }
 
-  protected override teardown(): void {
-    this.rackets.clear();
-    // The bands were left holding destroyed objects, which the next run then
-    // wrote to.
-    this.bands.clear();
+  /** The same players, the same court, 0 : 0. */
+  private rematch(): void {
+    this.reset();
+    this.view?.reset();
+    this.hud?.hideResults();
+    this.audio?.music('sport');
+    this.audio?.play('whistle');
   }
 
-  protected step(dt: number): void {
-    if (session.presentPlayers.length !== this.lastPlayerCount) {
-      session.log(`플레이어 ${this.lastPlayerCount} → ${session.presentPlayers.length}`);
-      this.lastPlayerCount = session.presentPlayers.length;
+  protected override play(dt: number): void {
+    const state = this.state;
+    // A phone that drops out for a moment pauses the game; the score is still
+    // there when it comes back (ARCHITECTURE.md D48).
+    this.paused = state.phase !== 'gameover' && session.presentPlayers.length < state.config.players;
+    if (this.paused) return;
+
+    const before = state.ball.vx;
+    const rate = this.slow > 0 ? SLOW_RATE : 1;
+    this.slow = Math.max(0, this.slow - dt);
+    step(state, dt * rate);
+
+    // The wall in practice mode reverses the ball without anyone swinging.
+    if (state.config.players === 1 && before > 0 && state.ball.vx < 0) {
+      this.view?.wallHit();
+      this.audio?.play('knock', 0.8);
     }
 
-    // A phone that drops out for a moment used to restart the scene, wiping a
-    // 4-3 game because of one bad second of wifi. Pause instead: the score is
-    // still there when they come back.
-    // Present, not known: a phone inside its rejoin window is still on the
-    // roster with its score, and the game should wait rather than play on
-    // without it (ARCHITECTURE.md D48).
-    this.waiting = session.presentPlayers.length < this.state.config.players;
-    if (this.waiting) {
-      this.render();
+    if (state.phase === 'gameover') {
+      this.sinceOver += dt;
+      // Never a dead screen: a match nobody looks at goes back by itself.
+      this.returnToLobbyAfter(14);
+    }
+
+    if (state.phase !== this.lastPhase) {
+      if (state.phase === 'point' || state.phase === 'gameover') this.scored();
+      if (state.phase === 'rally' && this.lastPhase === 'serve') {
+        session.log(`서브 P${state.server} 속도 ${state.ball.vx.toFixed(2)}`);
+      }
+      this.lastPhase = state.phase;
+    }
+
+    session.status =
+      `tennis ${state.phase}  공 ${state.ball.x.toFixed(2)},${state.ball.y.toFixed(2)}  ` +
+      `속도 ${state.ball.vx.toFixed(2)}  서브 P${state.server}`;
+  }
+
+  private scored(): void {
+    const { state, audio, view, hud } = this;
+    const solo = state.config.players === 1;
+    this.slow = SLOW_SECONDS;
+    session.log(
+      solo
+        ? `놓침 ${state.misses}/${state.config.missesAllowed}`
+        : `득점 P${state.lastPointTo ?? '?'} → ${state.score[0]}:${state.score[1]}`,
+    );
+    view?.point(state.lastPointTo);
+    if (state.phase === 'gameover') {
+      view?.over(state.winner);
+      audio?.play('great');
+      audio?.play('cheer');
+      audio?.music('results');
+      hud?.call(solo ? '연습 끝!' : `${this.nameOf(state.winner ?? 1)} 승리!`, 'sun');
+      return;
+    }
+    audio?.play(solo ? 'aww' : 'good');
+    if (!solo) audio?.play('cheer');
+    if (solo) hud?.call('아깝다!', 'bad', `남은 기회 ${state.config.missesAllowed - state.misses}번`);
+    else hud?.call(`${this.nameOf(state.lastPointTo ?? 1)} 득점!`, 'good', isMatchPoint(state) ? '매치 포인트' : undefined);
+  }
+
+  protected override draw(dt: number): void {
+    const { view, world } = this;
+    if (!view || !world) return;
+    view.update(this.state, dt);
+    world.render(dt);
+    this.drawHud();
+  }
+
+  private drawHud(): void {
+    const { hud, state, world } = this;
+    if (!hud || !world) return;
+    const solo = state.config.players === 1;
+    this.showWaiting(this.paused ? '상대 폰을 기다리는 중…\n점수는 그대로야' : null);
+    if (this.practiceSticker) {
+      this.practiceSticker.hidden = this.reading === null || state.phase === 'gameover';
+      if (this.reading !== null) this.practiceSticker.textContent = this.reading;
+    }
+
+    const players = session.players.slice(0, state.config.players);
+    if (state.phase === 'gameover' && this.sinceOver > FINISH_LOOK) {
+      const rows: ResultRow[] = players.map((player, i) => {
+        const side = (i + 1) as Side;
+        return {
+          id: player.id,
+          key: avatarOf(player.id),
+          name: player.name,
+          color: player.color,
+          place: solo || state.winner === side ? 1 : 2,
+          main: solo ? `${state.bestRally}번` : `${state.score[i]}점`,
+          sub: solo ? '최고 랠리' : state.winner === side ? '승리!' : '다음엔 꼭',
+        };
+      });
+      rows.sort((a, b) => a.place - b.place);
+      hud.showResults(solo ? '연습 끝' : '경기 끝', rows, world.portraits);
       return;
     }
 
-    const before = this.state.ball.vx;
-    step(this.state, dt);
-
-    // The wall in practice mode reverses the ball without anyone swinging.
-    if (this.state.config.players === 1 && before > 0 && this.state.ball.vx < 0) sfx.wall();
-
-    // Never a dead screen: a match that ended while everyone had put their
-    // phone down would otherwise sit there until somebody found a keyboard.
-    if (this.state.phase === 'gameover') this.returnToLobbyAfter(8);
-
-    if (this.state.phase !== this.lastPhase) {
-      if (this.state.phase === 'point') {
-        sfx.point();
-        session.log(
-          this.state.config.players === 1
-            ? `놓침 ${this.state.misses}/${this.state.config.missesAllowed} (랠리 ${this.state.rally})`
-            : `득점 P${this.state.lastPointTo ?? '?'} → ${this.state.score[0]}:${this.state.score[1]}`,
-        );
-      }
-      if (this.state.phase === 'gameover') sfx.win();
-      if (this.state.phase === 'rally' && this.lastPhase === 'serve') {
-        session.log(`서브 P${this.state.server} 속도 ${this.state.ball.vx.toFixed(2)}`);
-      }
-      this.lastPhase = this.state.phase;
+    const serveName = this.nameOf(state.server);
+    if (solo) {
+      const left = state.config.missesAllowed - state.misses;
+      hud.banner(
+        state.phase === 'serve' ? '휘둘러서 서브!' : `랠리 ${state.rally}`,
+        `최고 ${state.bestRally}   남은 기회 ${'●'.repeat(left)}${'○'.repeat(state.misses)}`,
+      );
+    } else {
+      hud.banner(
+        `${state.score[0]} : ${state.score[1]}`,
+        state.phase === 'serve'
+          ? `${serveName} 서브 — 휘둘러!${isMatchPoint(state) ? ' · 매치 포인트' : ''}`
+          : state.rally >= 3
+            ? `랠리 ${state.rally}`
+            : `${state.config.pointsToWin}점 먼저`,
+      );
     }
-
-    this.render();
-    session.status =
-      `tennis ${this.state.phase}  공 ${this.state.ball.x.toFixed(2)},` +
-      `${this.state.ball.y.toFixed(2)}  속도 ${this.state.ball.vx.toFixed(2)}` +
-      `  서브 P${this.state.server}`;
+    const cards: CardInfo[] = players.map((player, i) => ({
+      id: player.id,
+      key: avatarOf(player.id),
+      name: player.name,
+      color: player.color,
+      main: solo ? `${state.rally}` : `${state.score[i]}`,
+      sub: solo ? '랠리' : state.server === i + 1 ? '서브' : '리시브',
+      active: state.phase === 'serve' && state.server === i + 1,
+      out: !player.present,
+    }));
+    hud.showCards(cards, world.portraits);
+    hud.hint(
+      state.phase === 'gameover'
+        ? null
+        : session.players.length > state.config.players
+          ? '고리가 공에 딱 붙으면 휘두르기 · 나머지 사람은 구경'
+          : '고리가 공에 딱 붙으면 휘두르기 · 위아래로 휘두르면 방향 조절',
+    );
   }
 
-  private drawCourt(): void {
-    const { width, height } = this.scale;
-    const top = height * COURT_MARGIN;
-    const bottom = height * (1 - COURT_MARGIN);
-
-    this.add.rectangle(width / 2, (top + bottom) / 2, width * 0.94, bottom - top, 0x16351f);
-    this.add
-      .line(0, 0, width / 2, top, width / 2, bottom, 0xffffff, 0.35)
-      .setOrigin(0)
-      .setLineWidth(2);
-
-    // The hit zone is the racket. A 14 px bat in the middle of a band a third
-    // of the court wide told the player the window was shut while it was still
-    // open, so returns kept happening in what looked like empty space.
-    const solo = this.state.config.players === 1;
-    for (const side of [1, 2] as Side[]) {
-      if (solo && side === 2) {
-        // A wall, because a wall is what actually returns the ball in practice.
-        // Drawing an opponent there is why it read as one who never swung.
-        this.add
-          .rectangle(this.courtX(1) + 10, (top + bottom) / 2, 20, bottom - top, 0x555f70)
-          .setAlpha(0.85);
-        continue;
-      }
-      const centre = side === 1 ? this.courtX(HIT_ZONE / 2) : this.courtX(1 - HIT_ZONE / 2);
-      const bandWidth = this.courtX(HIT_ZONE) - this.courtX(0);
-      const color = this.colorOf(side);
-
-      this.bands.set(
-        side,
-        this.add.rectangle(centre, (top + bottom) / 2, bandWidth, bottom - top, color).setAlpha(0.1),
-      );
-      this.rackets.set(
-        side,
-        this.add.rectangle(
-          side === 1 ? this.courtX(HIT_ZONE) : this.courtX(1 - HIT_ZONE),
-          height / 2,
-          12,
-          110,
-          color,
-        ),
-      );
-      this.add
-        .text(centre, top + 14, `P${side}`, {
-          fontFamily: 'system-ui, sans-serif',
-          fontSize: '30px',
-          color: session.players[side - 1]?.color ?? '#98a0b3',
-        })
-        .setOrigin(0.5, 0)
-        .setAlpha(0.75);
+  protected phoneView(player: SessionPlayer): ControllerView {
+    const { state } = this;
+    const side = this.sideFor(player.id);
+    const solo = state.config.players === 1;
+    const base = { pad: 'classic', accent: player.color } as const;
+    if (!side || (solo && side !== 1)) return { ...base, headline: '구경 중', detail: '테니스는 앞의 선수만 쳐' };
+    if (state.phase === 'gameover') {
+      return {
+        ...base,
+        labels: { A: '다시' },
+        headline: solo ? `최고 랠리 ${state.bestRally}` : state.winner === side ? '이겼다!' : '졌다…',
+        detail: 'A: 한 번 더 · HOME: 로비',
+      };
     }
+    if (state.phase === 'serve') {
+      return state.server === side
+        ? { ...base, headline: '내 서브!', detail: '폰을 휘둘러' }
+        : { ...base, headline: '받을 준비', detail: '상대 서브야' };
+    }
+    if (state.phase === 'point') {
+      const mine = state.lastPointTo === side;
+      return { ...base, headline: solo ? '아깝다' : mine ? '득점!' : '실점', detail: '다음 공 준비' };
+    }
+    const coming = side === 1 ? state.ball.vx < 0 : state.ball.vx > 0;
+    const now = coming && (side === 1 ? state.ball.x <= HIT_ZONE : state.ball.x >= 1 - HIT_ZONE);
+    return { ...base, headline: now ? '지금!' : coming ? '온다…' : '좋아!', detail: '공에 고리가 붙으면 휘두르기' };
+  }
 
-    this.ball = this.add.circle(width / 2, height / 2, 12, 0xf1f3f8);
+  protected applyMute(muted: boolean): void {
+    this.audio?.setMuted(muted);
+  }
 
-    this.scoreText = this.add
-      .text(width / 2, 6, '0 : 0', {
-        fontFamily: 'ui-monospace, monospace',
-        fontSize: '40px',
-        color: '#f1f3f8',
-      })
-      .setOrigin(0.5, 0);
-
-    this.phaseText = this.add
-      .text(width / 2, this.scale.height * 0.5, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '44px',
-        color: '#ffffff',
-        align: 'center',
-      })
-      .setOrigin(0.5);
-
-    this.rallyText = this.add
-      .text(width / 2, this.scale.height - 26, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '24px',
-        color: '#98a0b3',
-      })
-      .setOrigin(0.5, 1);
-
-    this.swingFeedback = this.add
-      .text(width / 2, this.scale.height * 0.68, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '32px',
-        color: '#ffa502',
-      })
-      .setOrigin(0.5)
-      .setAlpha(0);
-
-    this.modeText = this.add
-      .text(18, 18, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '22px',
-        color: '#98a0b3',
-      })
-      .setOrigin(0, 0);
-    this.modeText.setText(
-      this.state.config.players === 1
-        ? '연습 (벽치기)'
-        : `대전 — P1 vs P2 (폰 ${session.presentPlayers.length}대)`,
-    );
-
-    // Practice shows the numbers behind the shot. A player who cannot see what
-    // their own swing measured has no way to tell a bad swing from a swing the
-    // game never saw, which is the complaint this whole platform keeps hearing.
-    this.readingText = this.add
-      .text(18, 46, '', {
-        fontFamily: 'ui-monospace, monospace',
-        fontSize: '22px',
-        color: '#98a0b3',
-      })
-      .setOrigin(0, 0)
-      .setVisible(this.mode === 'practice');
+  protected dispose(): void {
+    this.world?.dispose();
+    this.hud?.dispose();
+    this.audio?.dispose();
+    this.world = null;
+    this.view = null;
+    this.hud = null;
+    this.audio = null;
+    this.practiceSticker = null;
   }
 
   private sideFor(playerId: number): Side | null {
     const index = session.players.findIndex((player) => player.id === playerId);
-    if (index === 0) return 1;
-    if (index === 1) return 2;
-    return null;
+    return index === 0 ? 1 : index === 1 ? 2 : null;
   }
 
-  private showSwingFeedback(text: string, color: string, side: Side): void {
-    // On the swinger's own half, so four people in a room can tell whose miss
-    // it was without guessing.
-    this.swingFeedback.setPosition(
-      this.courtX(side === 1 ? 0.16 : 0.84),
-      this.scale.height * 0.3,
-    );
-    this.swingFeedback.setText(text).setColor(color).setAlpha(1);
-    this.tweens.killTweensOf(this.swingFeedback);
-    this.tweens.add({ targets: this.swingFeedback, alpha: 0, duration: 700, delay: 250 });
+  private nameOf(side: Side): string {
+    return session.players[side - 1]?.name ?? `P${side}`;
   }
 
-  private colorOf(side: Side): number {
-    const player = session.players[side - 1];
-    return player ? Number(`0x${player.color.slice(1)}`) : 0x555f70;
+  override debugState(): unknown {
+    const { phase, score, rally, bestRally, misses, ball } = this.state;
+    return {
+      scene: 'tennis',
+      mode: this.mode,
+      phase,
+      score,
+      rally,
+      bestRally,
+      misses,
+      x: Number(ball.x.toFixed(2)),
+      vx: Number(ball.vx.toFixed(2)),
+      render: this.world?.stats(),
+    };
   }
+}
 
-  private courtX(normalised: number): number {
-    const { width } = this.scale;
-    return width * 0.03 + normalised * width * 0.94;
-  }
-
-  private courtY(normalised: number): number {
-    const { height } = this.scale;
-    const top = height * COURT_MARGIN;
-    return top + normalised * (height * (1 - 2 * COURT_MARGIN));
-  }
-
-  private render(): void {
-    this.ball.setPosition(this.courtX(this.state.ball.x), this.courtY(this.state.ball.y));
-    this.ball.setVisible(this.state.phase !== 'gameover');
-
-    // Rackets track the ball vertically: the player swings, the game positions.
-    for (const [side, racket] of this.rackets) {
-      const approaching = side === 1 ? this.state.ball.vx <= 0 : this.state.ball.vx >= 0;
-      const target = approaching ? this.courtY(this.state.ball.y) : this.courtY(0.5);
-      // Frame-rate independent, so this does not chase twice as fast on a
-      // 120 Hz screen as it does on a 60 Hz one.
-      racket.setY(racket.y + (target - racket.y) * (1 - Math.exp(-9 * this.lastDelta)));
-
-      // The only cue in the game that says "now": the band brightens exactly
-      // while a swing on that side would connect.
-      const inZone =
-        this.state.phase === 'rally' &&
-        (side === 1
-          ? this.state.ball.vx < 0 && this.state.ball.x <= HIT_ZONE
-          : this.state.ball.vx > 0 && this.state.ball.x >= 1 - HIT_ZONE);
-      this.bands.get(side)?.setAlpha(inZone ? 0.24 : 0.1);
-      racket.setFillStyle(inZone ? 0xffffff : this.colorOf(side));
-    }
-
-    const [left, right] = this.state.score;
-    this.scoreText.setText(
-      this.state.config.players === 1
-        ? `랠리 ${this.state.rally}   최고 ${this.state.bestRally}   ` +
-          `실수 ${this.state.misses}/${this.state.config.missesAllowed}`
-        : `${left} : ${right}`,
-    );
-
-    this.phaseText.setText(
-      this.waiting ? '상대 폰 연결 대기 중…\n점수는 그대로입니다' : this.phaseMessage(),
-    );
-    this.rallyText.setText(this.hint());
-  }
-
-  private hint(): string {
-    if (this.state.phase === 'gameover') return 'A 또는 ESC: 로비로 (8초 뒤 자동)';
-    // Everyone past the second phone is watching, and being told so beats
-    // swinging at a game that will never answer.
-    const side = this.mySides();
-    if (side === 'spectator') return '관전 중 — 테니스는 P1, P2만 칩니다';
-    if (this.state.rally >= 3) return `랠리 ${this.state.rally}`;
-    return '밴드가 밝아지면 휘두르기   ·   HOME/ESC: 로비';
-  }
-
-  /** Whether anyone in the room is only watching. */
-  private mySides(): 'players' | 'spectator' {
-    return session.players.length > this.state.config.players ? 'spectator' : 'players';
-  }
-
-  private phaseMessage(): string {
-    switch (this.state.phase) {
-      case 'serve':
-        return `P${this.state.server} 서브 — 폰을 휘두르세요${isMatchPoint(this.state) ? '\n매치 포인트' : ''}`;
-      case 'point':
-        return this.state.config.players === 1 ? '아쉽다' : `P${this.state.lastPointTo ?? 1} 득점`;
-      case 'gameover':
-        return this.state.winner === null
-          ? `연습 종료 — 최고 랠리 ${this.state.bestRally}`
-          : `P${this.state.winner} 승리`;
-      default:
-        return '';
-    }
-  }
+/** The canvas goes under the stickers, which were added first for the loading screen. */
+function stageBehind(layer: HTMLElement): HTMLDivElement {
+  const stage = document.createElement('div');
+  stage.className = 'arcade-pane';
+  layer.prepend(stage);
+  return stage;
 }
