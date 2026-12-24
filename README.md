@@ -9,7 +9,8 @@
 Open **[choijunhuk.github.io/phonemote](https://choijunhuk.github.io/phonemote/)** on a PC and
 scan the QR code with Chrome on an Android phone. The phone's gyroscope and accelerometer stream
 to the game over a direct WebRTC connection, and you swing, tilt and aim it like a Wii Remote.
-No phone at hand? Press <kbd>N</kbd> in the lobby for a keyboard player that synthesizes the same
+When a game needs a thumb stick, the phone becomes a gamepad instead, held in two hands like a
+Switch or in one like a Wii Remote. No phone at hand? Press <kbd>N</kbd> in the lobby for a keyboard player that synthesizes the same
 raw sensor frames.
 
 ![A Galaxy S24 joins a room by QR code, then two keyboard players play bowling, tennis and archery](docs/images/demo.gif)
@@ -21,6 +22,10 @@ stand-ins, which send the same raw sensor frames a phone does.</sub>
 |---|---|---|
 | ![Tennis](docs/images/tennis.png) | ![Bowling](docs/images/bowling.png) | ![Archery](docs/images/archery.png) |
 
+| Desk Kart | Desk Brawl |
+|---|---|
+| ![Desk Kart: four windows, six karts](docs/images/kart.png) | ![Desk Brawl: four toys on a phone](docs/images/brawl.png) |
+
 ## How it works
 
 ```mermaid
@@ -30,16 +35,17 @@ flowchart LR
   end
   subgraph PC["PC · game page"]
     H["PeerHost<br/>(the relay's Room)"] --> P["Input pipeline<br/>normalize → fuse →<br/>detect → GameAction"]
-    P --> G["Phaser scenes<br/>(9 games)"]
+    P --> G["Scenes<br/>(9 Phaser, 2 three.js)"]
   end
   C -- "control channel<br/>ordered, reliable" --> H
   C -- "sensor channel<br/>unordered, no retransmit" --> H
   C -. "handshake: PhoneMote server<br/>(public brokers as fallback);<br/>relay when no direct route" .- H
 ```
 
-- **The phone knows nothing about the game.** It sends raw sensor frames (68 bytes, little-endian
-  `Float32Array`) and button state. Every interpretation happens on the PC, so a game can be
-  developed and tested without a phone.
+- **The phone knows nothing about the game.** It sends raw sensor frames (76 bytes, little-endian
+  `Float32Array`), its thumb stick and button state. Every interpretation happens on the PC, so a
+  game can be developed and tested without a phone. A game may ask for a pad and name its buttons;
+  the phone draws the words it is given.
 - **Scenes never see sensor data.** They consume `GameAction`s only (`swing`, `tilt`, `pose`,
   `stillness`, …). An ESLint rule enforces the boundary.
 - **Two ways to connect.** The web build hosts the room in the game page and lets phones join over
@@ -49,7 +55,7 @@ flowchart LR
 
 ## Engineering notes
 
-The design document, [ARCHITECTURE.md](ARCHITECTURE.md), records 64 decisions (D1–D64), most of
+The design document, [ARCHITECTURE.md](ARCHITECTURE.md), records 70 decisions (D1–D70), most of
 them settled by measuring a real phone rather than by reasoning. A few of them:
 
 - **The sensor axes were measured, not assumed (D27).** Chrome's `rotationRate` did not follow the
@@ -86,16 +92,23 @@ them settled by measuring a real phone rather than by reasoning. A few of them:
   replayed what was sent. Phones now call as soon as one channel is open, and a lookup only
   believes "no room" once the slower channels have answered too. Tap to joined went from 3.2–3.4 s
   to 0.7–1.3 s over seven runs on the same phone and network.
-- **Every game is played in a real browser on every push (D57).** Playwright runs all nine games in
+- **3D without changing engines (D66, D70).** The two arcade games draw with three.js in a layer
+  over Phaser, loaded only when chosen, on the same loop. All of a course's scenery is one mesh
+  coloured by vertex, so four split-screen windows with six karts take about 105 draw calls and
+  2.3 ms on an M-series Mac. Without a graphics card a frame took 116 ms; a lighter set of
+  materials brought that to 28 ms.
+- **Every game is played in a real browser on every push (D57).** Playwright runs all eleven games in
   every mode for 30 s of game time, plus phones joining over a real `RTCPeerConnection`, through
   the PhoneMote server started on the CI machine, and through its relay alone. The game loop is
-  stepped on a synthetic clock, so a run is deterministic and takes about a minute. The build
+  stepped on a synthetic clock, so the same keys land on the same frames every time. The build
   those tests played is the one that gets deployed.
 
 ## Games
 
 | Game | Players | What it reads from the phone |
 |---|---|---|
+| **Desk Kart** | 1–4 + CPUs | Thumb stick, or the phone held sideways as a steering wheel: its angle in gravity |
+| **Desk Brawl** | 1–4 + CPUs | Thumb stick and buttons, or one-handed: drag to walk, tap to jump, swing to smash |
 | **Bowling** | 1–4 | Stance from gravity, delivery speed from the swing, hook from the burst's yaw/roll ratio |
 | **Golf** | 1–4 | Address and aim from gravity, power and club face from the swing, putts from the stroke's reversal |
 | **Archery** | 1–4 | Elevation from gravity, yaw integrated while drawing, hand shake just before release |
@@ -106,12 +119,17 @@ them settled by measuring a real phone rather than by reasoning. A few of them:
 | **Tennis** | 1–2 | Swing speed and direction, timed to the ball |
 | **Pointer Test** | 1–4 | Everything, as a tool for checking a phone |
 
+**Desk Kart** is a split-screen race for up to four people, with CPUs filling the grid to six:
+two courses, drift boosts, stored boosters and six items. **Desk Brawl** is a platform fighter with
+four toys: knock the others off the phone they are standing on. Both have synthesised music
+(<kbd>M</kbd> mutes it).
+
 Every game has a practice mode that shows the numbers behind the movement: hook ratio, backstroke
 angle, hand shake. A player who cannot see what they did cannot fix it.
 
 ## Stack
 
-TypeScript (strict, `noUncheckedIndexedAccess`, no `any`) · Phaser 3 · Vite · WebRTC data channels
+TypeScript (strict, `noUncheckedIndexedAccess`, no `any`) · Phaser 3 · three.js · Vite · WebRTC data channels
 · MQTT 3.1.1 and the PeerJS signaling protocol, both implemented directly · Node + `ws` for the LAN
 relay and the PhoneMote server · Docker and nginx · Vitest (701 tests) · Playwright (33 end-to-end
 tests) · GitHub Actions and GitHub Pages · pnpm workspaces
@@ -119,7 +137,7 @@ tests) · GitHub Actions and GitHub Pages · pnpm workspaces
 ```
 packages/protocol   wire format, binary codec, room rules (shared by relay and web host)
 packages/peer       WebRTC links and signaling: the PhoneMote server, MQTT, PeerJS, fan-out
-apps/game           the game: input pipeline, nine Phaser games, the web host
+apps/game           the game: input pipeline, eleven games, the web host
 apps/controller     the page that runs on the phone
 apps/server         the LAN relay, the PhoneMote server, trace recording and analysis tools
 deploy/coms         the PhoneMote server's container and its one nginx location

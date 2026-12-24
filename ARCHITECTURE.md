@@ -7,7 +7,7 @@
 > 특히 5장(좌표계)의 매핑표는 실기기 검증 결과로만 바뀌며, 코드에 임시 부호 반전을 넣지 않는다.
 
 - 상태: **Phase 0~6 구현, v1 배포됨** (웹 빌드 + 자체 서버). 실기기에서 남은 것은 Phase 6 게임의 체감뿐
-- 최종 갱신: v1 — 실기기 연결 확인(D63)
+- 최종 갱신: 아케이드 게임 2종과 폰 패드(D65~D70). 새 패드와 두 게임의 **실기기 체감은 아직 확인 전**이다
 
 ---
 
@@ -115,6 +115,8 @@ Out of scope: iOS, Android Chrome 외 모바일 브라우저, 네이티브 앱, 
     │   ├── transport.ts           # WSS 송신, 재연결, pong
     │   ├── identity.ts            # localStorage clientId (재접속 복구)
     │   ├── ui.ts                  # 룸코드 폼, 버튼, 상태 표시, 진동
+    │   ├── actionPad.ts           # 게임이 요청하면 뜨는 패드: 스틱 + 버튼 (D65)
+    │   ├── stick.ts, layout.ts    # 스틱 값, 스위치·리모컨·핸들 배치 (순수 모듈)
     │   ├── debug.ts               # raw 값 표시 (Phase 1)
     │   └── wakelock.ts
     └── game/src/                  # PC
@@ -144,10 +146,14 @@ Out of scope: iOS, Android Chrome 외 모바일 브라우저, 네이티브 앱, 
         │       ├── PointerTest.ts
         │ FreezeFrame.ts
         │       ├── tennisState.ts  # 규칙 (Phaser 비의존, 단위 테스트 대상)
-        │       └── Tennis.ts
+        │       ├── Tennis.ts
+        │       ├── arcade.ts       # three.js 게임 둘의 공통 부모 (D66)
+        │       ├── Brawl.ts, brawl/  # 규칙·봇·선택 / view/(three.js) / hud / audio
+        │       └── Kart.ts, kart/    # 같은 구성 + 트랙 데이터, 핸들 조향
         └── ui/
             ├── DebugOverlay.ts
-            └── audio.ts            # Web Audio 합성 효과음
+            ├── audio.ts            # Web Audio 합성 효과음
+            └── synth.ts, chiptune.ts  # 두 아케이드 게임의 악기와 시퀀서 (D69)
 ```
 
 의존 방향: `protocol` ← `server`, `protocol` ← `controller`, `protocol` ← `game`.
@@ -470,13 +476,22 @@ type Pong = { type: 'pong'; id: number; playerId: number };
 
 // 피드백: game → server → controller
 type Feedback = { type: 'vibrate'; playerId: number; pattern: number[] };
+
+// 폰 화면: game → server → controller (D65). 폰은 받은 글자를 그릴 뿐 게임을 모른다(P2)
+type ViewMessage = { type: 'view'; playerId: number; view: ControllerView };
+interface ControllerView {
+  pad: 'classic' | 'action';                 // 지금까지의 리모컨 / 스틱이 있는 패드
+  labels?: Partial<Record<ButtonName, string>>;
+  headline?: string; detail?: string; prompt?: string; accent?: string;
+  hold?: 'remote' | 'wheel';                 // 한 손 스타일을 세워 들지, 핸들처럼 눕혀 들지
+}
 ```
 
 - `controllerUrl` = `https://<LAN-IP>:5174/?room=XXXX`. **LobbyScene은 URL을 조립하지 않고
   서버가 준 값을 그대로 QR로 만든다.** 룸코드 직접 입력 경로도 같은 URL 형식으로 수렴한다.
 - 플레이어 색상은 서버가 슬롯 순서대로 고정 배정: `#FF4757`, `#3742FA`, `#2ED573`, `#FFA502`.
 
-### 6.2 센서 패킷 — 바이너리 (`Float32Array(17)`, 68 byte, little-endian)
+### 6.2 센서 패킷 — 바이너리 (`Float32Array(19)`, 76 byte, little-endian)
 
 | idx | 필드 | 단위 / 비고 |
 |---|---|---|
@@ -488,9 +503,12 @@ type Feedback = { type: 'vibrate'; playerId: number; pattern: number[] };
 | 9~11 | `acceleration.x/y/z` | m/s², 중력 제외, raw |
 | 12 | `buttons` | 비트마스크 |
 | 13 | `screenOrientation` | 0~3 (5.5 표) |
-| 14 | `version` | 프레임 포맷 버전. 현재 2 |
+| 14 | `version` | 프레임 포맷 버전. 현재 3 |
 | 15 | `motionSeq` | `devicemotion` 이벤트 카운터. **센서 정지 감지의 근거** |
-| 16 | `flags` | 비트마스크. `LINEAR_ACCEL=1`(중력 제외 가속도 사용 가능), `ROTATION_RATE=2`, `ORIENTATION=4`, `HOLD_OVERRIDE=8` |
+| 16 | `flags` | 비트마스크. `LINEAR_ACCEL=1`(중력 제외 가속도 사용 가능), `ROTATION_RATE=2`, `ORIENTATION=4`, `HOLD_OVERRIDE=8`, `WAND=16`(한 손 스타일 사용 중) |
+| 17~18 | `stickX`, `stickY` | 화면 스틱, −1~1. 오른쪽·위가 +. 손을 떼면 0. 디코더가 범위를 자른다 |
+
+**v3**(D65)은 스틱 두 칸과 `WAND` 비트를 더한 것이다. 앞의 17칸은 v2와 같다.
 
 **v2에서 바뀐 것과 이유**
 
@@ -507,8 +525,8 @@ type Feedback = { type: 'vibrate'; playerId: number; pattern: number[] };
 버튼 비트: `A=1, B=2, TRIGGER=4, MINUS=8, PLUS=16, HOME=32`.
 
 `binary.ts` API: `encodeSensor(frame: SensorFrame): ArrayBuffer`,
-`decodeSensor(buf: ArrayBuffer): SensorFrame`. 디코더는 **68 byte(v2)와 56 byte(v1)를 모두**
-받는다. v1은 녹화된 트레이스를 계속 읽기 위한 것이며, 없는 필드는 기본값으로 채운다.
+`decodeSensor(buf: ArrayBuffer): SensorFrame`. 디코더는 **76 byte(v3)와 68 byte(v2),
+56 byte(v1)를 모두** 받는다. 옛 버전은 녹화된 트레이스를 계속 읽기 위한 것이며, 없는 필드는 기본값으로 채운다.
 라운드트립 테스트 필수(Float32 정밀도 허용오차 사용).
 센서값이 `null` 인 경우(초기 프레임 등)는 `0` 으로 인코딩한다.
 
@@ -557,6 +575,11 @@ type Feedback = { type: 'vibrate'; playerId: number; pattern: number[] };
 - `ui.ts`: 룸코드 입력 폼(`?room=` 있으면 자동 채움), 버튼(A/B/TRIGGER/±/HOME),
   연결 상태 표시, `if ('vibrate' in navigator) navigator.vibrate(pattern)`.
   진동이 없어도 게임은 정상 진행.
+- `actionPad.ts`(D65): 게임이 `view` 로 `pad: 'action'` 을 요청하면 뜨는 패드. 스타일 두 가지를
+  플레이어가 고르고 폰에 저장한다. **스위치**: 가로로 들고 왼손 스틱 + 오른손 버튼. **Wii**: 한 손에
+  세워 들고 끌기 = 이동, 톡 = 점프, 휘두르기 = 공격. 게임이 `hold: 'wheel'` 을 주면 Wii 스타일이
+  가로 핸들 배치로 바뀐다. 한 손 스타일일 때는 "잡는 방향" 설정과 무관하게 `screenOrientation = 0`,
+  즉 **폰 자체의 축**을 보낸다(D67).
 - `wakelock.ts`: `navigator.wakeLock.request('screen')`, `visibilitychange` 시 재획득 (Phase 2).
 - 버튼 입력은 `pointerdown` / `pointerup` + `touch-action: none` + `user-select: none`.
 
@@ -659,6 +682,11 @@ type GameAction =
   (`games/tennisState.ts`, `games/freezeState.ts`)에 있고, 씬은 그것을 그리고
   소리·진동만 붙인다. 규칙이 씬 안에 있으면 자동 검증할 방법이 사실상 없다 (8장).
   `freezeState`는 소리·진동이 필요한 순간을 `FreezeEvent[]` 로 반환한다.
+- `games/arcade.ts`(D66): three.js로 그리는 게임(`Brawl`, `Kart`)의 부모. Phaser 캔버스 위에 고정
+  레이어를 얹고 60 Hz 고정 틱, 패드 상태, 폰 화면, 음소거, 로딩 실패 처리를 맡는다. 씬 전환·HOME·
+  E2E 구동은 여전히 Phaser 것이라 로비와 다른 게임은 이 둘이 3D인 줄 모른다.
+  각 게임은 네 조각으로 나뉜다: **규칙**(순수 모듈, 이벤트 배열 반환), **view/**(three.js, 상태를 읽기만),
+  **hud**(DOM), **audio**(Web Audio). `types.ts` 가 넷 사이의 계약이고 씬이 넷을 잇는다.
 - `ui/DebugOverlay`: 선택 플레이어의 raw ↔ canonical 값 나란히 표시, RTT median/p95, Hz, 유실률.
 
 **모드는 1급 개념이다** (Phase 6). `games.ts` 의 `GameDefinition.modes: readonly GameMode[]`,
@@ -692,8 +720,10 @@ type GameAction =
 | 상보 필터 | 스파이크 억제 / 수렴 / yaw 적분 / 스톨 후 리셋 | 4 |
 | Freeze Frame 상태 머신 | Vitest (그립 보정·유지 판정·목숨·순서 점수·방 변경) | 확장 5단계 |
 | **브라우저 종주** | 개발 전용 핸들로 게임 루프와 가짜 폰을 합성 시계로 돌려 한 판 완주 | 확장 5단계 |
-| **E2E (Playwright)** | 데모 빌드에서 9개 게임 × 모든 모드를 30초씩, 페이지 오류·콘솔 오류 0, 게임 씬 도달 확인, 화면 캡처 (D57) | v1 |
+| **E2E (Playwright)** | 데모 빌드에서 11개 게임 × 모든 모드를 30초씩, 페이지 오류·콘솔 오류 0, 게임 씬 도달 확인, 화면 캡처 (D57) | v1 |
 | **E2E 연결** | 실제 `RTCPeerConnection` 으로 폰 페이지 입장·좌석·재입장. 이 머신에 띄운 PhoneMote 서버로 시그널링, 그리고 `relay=only` 로 서버 중계만 써서 프레임 20 Hz 초과·핑 2회 이상 (D60·D63) | v1 |
+| **E2E 패드** | 폰 페이지에서 실제로: 핸들처럼 돌린 `deviceorientation` → 카트가 같은 쪽으로 조향(양쪽으로 들었을 때 모두), 스틱 → 캐릭터 이동, 트리거 → 차지 (D65·D67) | 아케이드 |
+| 난투·레이스 규칙 | Vitest. 판정·낙하·드리프트·아이템·순위, 그리고 봇끼리 끝까지 도는 판의 승률·랩타임 범위 | 아케이드 |
 | 숫자 표기 | `signed()` — 반올림 후 부호, `-0.0` 금지 | v1 |
 
 **트레이스가 이 표의 절반을 실기기 없이 재현 가능하게 만든다.** 릴레이의 `--record` 로 실제
@@ -772,7 +802,8 @@ TypeScript는 **strict + `noUncheckedIndexedAccess`**, `any` 금지(ESLint 에�
 | 5 | 두 번째 게임 + 관측 도구 | Freeze Frame, 트레이스 녹화/재생, 가짜 컨트롤러, 브라우저 종주 | ✅ |
 | 6 | **로스터 확장** | 모드 개념, 로비 격자, 좌석·턴, 입력 프리미티브 4종, 신규 게임 6종, 전 게임 연습 모드 | 구현 완료, 실기기 검증 남음 |
 | v1 | **완성도** | CI(Node 22.13·24), E2E 33개(9개 게임 전 모드 + 폰 연결·서버 시그널링·중계 + 로비 키보드), 웹 빌드 + Pages 자동 배포, 웹 주소·QR만으로 폰 연결(D60·D61), 자체 서버 시그널링·중계(D63), UI 전수 점검 | ✅ (연결은 실기기 확인, D63) |
-| 7 | (선택) 정밀도 2차 | 쿼터니언 자세, 중력 와이어 전송(frame v3), 축별 노이즈 캘리브레이션 | 미착수 |
+| 아케이드 | **3D 게임 2종 + 폰 패드** | Desk Brawl, Desk Kart, 스위치/Wii/핸들 패드, frame v3, 합성 음악 | 구현 완료, 실기기 체감 확인 남음 |
+| 7 | (선택) 정밀도 2차 | 쿼터니언 자세, 중력 와이어 전송(frame v4), 축별 노이즈 캘리브레이션 | 미착수 |
 
 Phase 1의 Manual 검증에서 5.6 매핑표가 틀린 것으로 드러나면,
 `docs: confirm android sensor axis mapping` 커밋으로 이 문서를 먼저 고친 뒤 코드를 고친다.
@@ -784,6 +815,8 @@ Phase 1의 Manual 검증에서 5.6 매핑표가 틀린 것으로 드러나면,
 
 | key | 제목 | 인원 | 읽는 신호 | 왜 이 플랫폼에서 견고한가 |
 |---|---|---|---|---|
+| `brawl` | Desk Brawl | 1~4 | 스틱 + 버튼 / 한 손: 끌기·톡·스윙(스매시) | 이동은 센서가 아니라 엄지다. 스윙은 큰 한 방에만 쓰여 미검출이 치명적이지 않다 |
+| `kart` | Desk Kart | 1~4 | 스틱 / 핸들: `up` 의 화면 평면 각도 | `ski` 처럼 중력 하나만 읽는다. 뒤로 눕혀도 각도가 변하지 않는다 |
 | `bowling` | Bowling | 1~4 | 정지 중 `up`(스탠스) + TRIGGER 릴리스 시점의 `|ω|`(속도) + 버스트 축별 적분비(훅) | 릴리스가 추정이 아니라 버튼 엣지다. 절대 방위 0 |
 | `golf` | Golf | 1~4 | `up`(조준·어드레스) + swing `peakRate`(파워) + `rotation.roll/pitch`(페이스) + stroke 적분각(퍼팅) | 세게/페이스 두 값이 같은 버스트에서 나온다. 퍼팅은 임계가 아니라 반전으로 자른다 |
 | `archery` | Archery | 1~4 | `up`(앙각) + 드로 중에만 적분하는 yaw + 릴리스 직전 `|ω|`(흔들림) + TRIGGER | 스윙 검출을 한 줄도 쓰지 않는다. 미검출이라는 실패 모드가 구조적으로 없다 |
@@ -900,6 +933,12 @@ Phase 1의 Manual 검증에서 5.6 매핑표가 틀린 것으로 드러나면,
 | D62 | 이번에 E2E와 실측으로 드러난 버그 | 로비 재진입마다 QR 텍스처를 같은 키로 재등록("Texture key already in use") — 주소별 키로 한 번만 생성. 입장 폼이 열릴 때마다 submit 리스너를 추가해 방이 닫힌 뒤 재입장하면 연결이 둘 생김 — 생성자에서 한 번만. 재접속 표시 "복귀"가 직후의 좌석 번호 표시에 덮여 한 번도 보이지 않음 — 좌석과 함께 표시. 일반 빌드가 `dist/` 를 비우며 웹 빌드까지 지움 — `dist/lan` 분리 |
 | D63 | **자체 서버** `coms.kw.ac.kr/phonemote` — 시그널링(`/signal`) + 중계(`/relay`) + 웹 빌드 정적 파일, 컨테이너 1개 | 공개 서비스만으로는 연결 시간이 6.5~35초로 들쭉날쭉했고 TURN이 없어 직접 연결이 막힌 망에서는 아예 붙지 않았다. 서버 시그널링을 첫 채널로 두고(공개 채널은 예비), WebRTC가 실패하면 폰이 443 WebSocket으로 서버를 거쳐 방에 붙는다 — TURN이 하던 일을 HTTPS 한 포트로. 방 페이지는 소켓 하나에 폰마다 번호 붙은 터널을 받고, **방의 시그널링 주소를 같은 토큰으로 가진 페이지만** 그 방의 중계 호스트가 될 수 있다. 폰과 방은 `Link`(WebRTC든 터널이든)만 보므로 좌석·핑·진동 규칙이 동일하다. 기존 웹사이트를 건드리지 않도록 nginx에는 `location ^~ /phonemote/` 하나만 추가하고(설치 스크립트가 백업 후 `nginx -t` 실패 시 자동 복구), 컨테이너는 127.0.0.1에만 연다. 링크로 서버 주소를 바꾸는 것은 localhost만 허용. **실기기 확인**(Galaxy S24, Android 16, Chrome): Pages 주소의 QR로 직접 연결 3.4초, 60 Hz, 손실 0.75%, RTT 30 ms. `?relay=only` 로 서버 중계만 쓰면 0.24초, 60 Hz, 손실 0%, RTT 37 ms — 중계가 붙는 데 걸리는 시간이 WebRTC 협상보다 짧다 |
 | D64 | **폰은 시그널링 채널 하나가 열리면 바로 건다** (방은 2.5초 유예 유지) | 실기기 측정에서 3.2초 연결 중 2.6초가 "시그널링 열림"이었다. 서버 채널은 0.1초에 열렸는데 fan-out이 나머지 브로커를 2.5초 기다렸다. 늦게 열린 채널은 15초 백로그로 따라잡으므로 폰이 기다릴 이유가 없다. 방은 느린 채널에서 코드 충돌이 나는지 보고 나서 코드를 보여줘야 하므로 유예를 그대로 둔다. 대신 "방이 없다"는 판정은 아직 연결 중인 채널에도 물어본 뒤에만 내린다(하나라도 있다고 하면 즉시 있음). **측정**(Galaxy S24, 같은 날 같은 망, 7회): 탭→연결됨 3.2~3.4초 → 0.70~1.29초, 시그널링 열림 2.6초 → 0.10~0.16초, 직접 연결 0.45~0.60초. 7회 중 6회는 첫 1초부터 60 Hz였고, 1회는 연결 4초 뒤 표본이 0 Hz였다(핑은 정상, 이후 초 단위로 본 4회에서는 재현 안 됨) |
+| D65 | **폰 화면을 게임이 정한다 — 단, 글자와 배치 이름만** (`view` 메시지, frame v3의 스틱) | 난투와 레이스는 스틱 없이는 조작할 수 없고, 버튼 이름이 게임마다 다르다. 폰에 게임별 화면을 넣으면 P2(폰은 게임을 모른다)가 깨지므로 PC가 `pad`·`labels`·`headline` 을 데이터로 보내고 폰은 그대로 그린다. 모르는 `hold` 값은 무시해서, 새 게임이 옛 폰 페이지를 멈추지 못한다. 스위치식과 Wii식은 게임이 아니라 **플레이어가** 고른다 |
+| D66 | **3D는 Phaser를 바꾸지 않고 위에 얹는다** (`arcade.ts`, three.js) | 엔진을 통째로 바꾸면 잘 도는 게임 9개를 다시 검증해야 한다. three.js는 게임 둘이 고를 때만 내려받고(gzip 191 kB), Phaser의 `POST_RENDER` 에서 그려 루프는 하나다. 규칙은 60 Hz 고정 틱이고 화면은 틱 사이를 보간한다. 한 프레임에 최대 8틱까지 따라잡으므로 8 fps까지는 게임 속도가 유지되고, 그보다 느리면 멈추는 대신 느려진다 |
+| D67 | **핸들은 폰 자체의 축으로 읽는다** | 핸들을 돌리는 동안 폰은 가로·세로 사이를 오간다. `screenOrientation` 보정이 끼면 같은 동작이 90° 틀어진 값으로 온다 — "잡는 방향: 가로"를 골라 둔 사람은 조향이 통째로 어긋났을 것이다. 한 손 스타일은 항상 θ = 0으로 보낸다. 조향각은 `atan2(side·up.y, side·up.x)`, 4° 불감대, 55°에서 끝까지. 폰의 어느 쪽 변이 위인지(`side`)는 확실히 뒤집혔을 때만 바꾼다. 부호는 폰 페이지 → 카트까지의 E2E로 고정했고, **실기기로는 아직 재지 않았다** |
+| D68 | 캐릭터 4종은 생성 모델(Tripo) + **손으로 만든 키 포즈** | 모델은 같은 뼈 이름으로 정리하고 텍스처를 줄여 넷이 합쳐 1.4 MB다. 받아 온 모션 캡처는 네 체형(배 나온 곰, 머리 큰 토마토)에 맞지 않아 팔이 몸을 뚫었다. 포즈를 각도 표로 적고 체형별 보정만 얹으면 넷이 같은 규칙 틱에 맞춰 움직이고, 공격 판정과 그림이 어긋나지 않는다. 같은 넷이 카트도 운전한다 |
+| D69 | 음악과 효과음은 **전부 합성** (`synth.ts`, `chiptune.ts`) | 음원 파일은 용량과 저작권을 함께 데려온다. 곡은 음표 표이고 시퀀서가 재생한다. M 키로 끄고, 탭이 가려지면 멈춘다. 자동 테스트 브라우저는 `--mute-audio` 로만 띄운다 |
+| D70 | **그래픽 가속이 없는 기기**는 다른 재질로 그린다 | 소프트웨어 렌더링에서 레이스가 한 프레임 116 ms, 4분할 308 ms였다. (그림자는 이미 끈 상태에서) 안티앨리어싱과 환경 반사를 끄고 `MeshStandardMaterial` 을 `Lambert` 로 바꾸고 작은 소품을 빼면 28 ms와 73 ms다. 배경 소품은 색을 정점에 넣어 메시 하나로 합쳤다 — 화면을 넷으로 나누면 전부 네 번 그리므로, 줄여야 할 것은 삼각형이 아니라 드로 콜이었다(4분할·카트 6대에 약 105회, M 시리즈 Mac에서 2.3 ms) |
 
 ### 13.2 가정
 
