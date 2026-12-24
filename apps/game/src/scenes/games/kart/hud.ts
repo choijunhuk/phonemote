@@ -273,7 +273,7 @@ export class KartHud {
     }
     const help = el('bh-help', select);
     for (const [who, how] of [
-      ['휴대폰', '스틱으로 고르고 버튼으로 결정'],
+      ['휴대폰', '스틱이나 핸들로 고르고 버튼으로 결정'],
       ['키보드', '← → 고르기 · Z 결정 · X 취소'],
     ] as const) {
       const chip = el('bh-help-chip', help);

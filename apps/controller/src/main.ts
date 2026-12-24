@@ -123,7 +123,9 @@ function run(roomCode: string, name: string): void {
       rotationRate: snapshot.rotationRate,
       acceleration: snapshot.acceleration,
       buttons: ui.takeButtonMask(),
-      screenOrientation: snapshot.screenOrientation,
+      // One-handed, the phone is a remote or a wheel: its own axes are the ones
+      // that mean something, however the page or the hold setting is turned.
+      screenOrientation: wand ? 0 : snapshot.screenOrientation,
       version: SENSOR_FRAME_VERSION,
       motionSeq: snapshot.motionSeq,
       flags: snapshot.flags | (wand ? SENSOR_FLAG.WAND : 0),

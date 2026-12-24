@@ -115,6 +115,9 @@ const SHAKE_INPUT: InputMapperConfig = { stillness: true };
 /** The arcade games are played with the thumb stick; a swing is a smash. */
 const PAD_INPUT: InputMapperConfig = { stick: true, swing: true };
 
+/** The stick, or which way is up, for a phone held as a steering wheel. */
+const WHEEL_INPUT: InputMapperConfig = { stick: true, pose: true };
+
 export const GAMES: readonly GameDefinition[] = [
   {
     key: 'brawl',
@@ -146,6 +149,39 @@ export const GAMES: readonly GameDefinition[] = [
         minPlayers: 1,
         maxPlayers: 3,
         input: PAD_INPUT,
+      },
+    ],
+  },
+  {
+    key: 'kart',
+    title: 'Desk Kart',
+    blurb: '책상 위 서킷, 드리프트와 아이템',
+    category: 'party',
+    calibration: false,
+    modes: [
+      {
+        key: 'versus',
+        title: '레이스',
+        detail: '화면을 나눠 세 바퀴. 빈자리는 CPU가 채워 여섯 대',
+        minPlayers: 2,
+        maxPlayers: 4,
+        input: WHEEL_INPUT,
+      },
+      {
+        key: 'solo',
+        title: 'CPU 레이스',
+        detail: '혼자서 CPU 다섯 대와 세 바퀴',
+        minPlayers: 1,
+        maxPlayers: 1,
+        input: WHEEL_INPUT,
+      },
+      {
+        key: 'practice',
+        title: '연습 주행',
+        detail: '바퀴 수 제한 없이 혼자 달린다. 최고 기록이 남는다',
+        minPlayers: 1,
+        maxPlayers: 1,
+        input: WHEEL_INPUT,
       },
     ],
   },
