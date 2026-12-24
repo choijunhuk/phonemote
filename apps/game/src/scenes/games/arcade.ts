@@ -60,6 +60,9 @@ export abstract class ArcadeScene extends BaseGameScene {
   private readonly pads = new Map<number, Pad>();
   private behind = 0;
   private sinceDraw = 0;
+  private lastTime: number | null = null;
+  /** Seconds since the last frame, by the clock. */
+  private elapsed = 0;
   /** Counts runs, so a load that finishes after the scene was left is ignored. */
   private run = 0;
   private loaded = false;
@@ -87,6 +90,7 @@ export abstract class ArcadeScene extends BaseGameScene {
     this.pads.clear();
     this.behind = 0;
     this.sinceDraw = 0;
+    this.lastTime = null;
     this.slowFor = 0;
     this.loaded = false;
     this.failed = false;
@@ -137,13 +141,25 @@ export abstract class ArcadeScene extends BaseGameScene {
     );
   }
 
-  protected step(dt: number): void {
+  /**
+   * The step handed down is never longer than a thirtieth, and a sixtieth for
+   * the first two seconds after the window gets the focus. That suits a game
+   * that takes one step a frame. This one takes as many as have come due, and
+   * by that measure it played in slow motion on anything below thirty frames.
+   */
+  override update(time: number, delta: number): void {
+    this.elapsed = Math.min(0.25, Math.max(0, time - (this.lastTime ?? time)) / 1000);
+    this.lastTime = time;
+    super.update(time, delta);
+  }
+
+  protected step(): void {
     if (this.failed) this.returnToLobbyAfter(6);
     if (!this.loaded) return;
 
     const rate = this.slowFor > 0 ? this.slowRate : 1;
-    this.slowFor = Math.max(0, this.slowFor - dt);
-    this.behind = Math.min(this.behind + dt * rate, MAX_TICKS * TICK_S);
+    this.slowFor = Math.max(0, this.slowFor - this.elapsed);
+    this.behind = Math.min(this.behind + this.elapsed * rate, MAX_TICKS * TICK_S);
     // A hair of slack: sixty frames of 1/60 must be sixty ticks, not fifty-nine.
     while (this.behind >= TICK_S - 1e-6) {
       this.behind -= TICK_S;
@@ -160,7 +176,7 @@ export abstract class ArcadeScene extends BaseGameScene {
         }
       }
     }
-    this.sinceDraw += dt * rate;
+    this.sinceDraw += this.elapsed * rate;
     for (const player of session.presentPlayers) session.setView(player.id, this.phoneView(player));
   }
 

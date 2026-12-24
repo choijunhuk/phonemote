@@ -271,6 +271,42 @@ function arcadeScreen(page: Page, key: string): Promise<unknown> {
   }, key);
 }
 
+test('a race keeps its speed on a machine that manages ten frames a second', async ({ page }) => {
+  test.setTimeout(120_000);
+  const problems = watchForProblems(page);
+  await page.goto('./?signal=local&fake=1');
+  await waitForLobby(page, 1);
+  await page.evaluate(() => {
+    const w = window as TestWindow;
+    const handle = w.phonemote;
+    if (!handle) throw new Error('the page handle is missing');
+    handle.game.loop.sleep();
+    handle.game.scene.getScene('lobby').scene.start('kart', { mode: 'practice' });
+    w.e2e = { now: performance.now(), frame: 0, reached: false, left: false };
+  });
+  await play(page, 0.1, 'kart', 1);
+  await expect.poll(() => arcadeScreen(page, 'kart'), { timeout: 60_000 }).toBe('select');
+  await play(page, 10, 'kart', 1);
+  const ticks = await page.evaluate(() => {
+    const w = window as TestWindow;
+    const [handle, state] = [w.phonemote, w.e2e];
+    if (!handle || !state) throw new Error('the page handles are missing');
+    const { scene } = handle.game;
+    const tick = (): number => (scene.getScene('kart').debugState?.() as { tick: number }).tick;
+    const before = tick();
+    for (let n = 0; n < 40; n++) {
+      state.now += 100;
+      scene.update(state.now, 100);
+      scene.isProcessing = false;
+    }
+    return { before, passed: tick() - before };
+  });
+  expect(ticks.before, 'the race should be on').toBeGreaterThan(0);
+  // Four seconds, sixty ticks each.
+  expect(Math.abs(ticks.passed - 240)).toBeLessThan(8);
+  expect(problems).toEqual([]);
+});
+
 for (const game of GAMES) {
   for (const mode of game.modes) {
     test(`${game.key} / ${mode.key}: ${TOTAL_SECONDS}s of play without an error`, async ({
