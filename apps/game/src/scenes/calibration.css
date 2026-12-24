@@ -1,0 +1,68 @@
+/* Aim at the middle (CalibrationScene.ts), in the games' print. */
+.cal {
+  --u: min(1vh, 0.5625vw);
+  --ink: #24140f;
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  background: radial-gradient(120% 90% at 60% 0, #ffe0b0, #d59a63 60%, #b87a47);
+  color: var(--ink);
+  font-family: 'Apple SD Gothic Neo', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  font-weight: 800;
+  place-items: center;
+  word-break: keep-all;
+}
+
+.cal-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+  align-items: center;
+  width: calc(var(--u) * 104);
+  padding: calc(var(--u) * 4);
+  background: #fff4dc;
+  border: calc(var(--u) * 0.55) solid var(--ink);
+  border-radius: calc(var(--u) * 2.4);
+  box-shadow: calc(var(--u) * 0.9) calc(var(--u) * 1.1) 0 rgb(36 20 15 / 0.5);
+  rotate: -0.6deg;
+}
+
+.cal-art {
+  width: calc(var(--u) * 66);
+}
+
+.cal-title {
+  font-size: calc(var(--u) * 7.4);
+  font-weight: 900;
+}
+
+.cal-how {
+  font-size: calc(var(--u) * 3.2);
+}
+
+.cal-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 1.2);
+  justify-content: center;
+  min-height: calc(var(--u) * 5);
+}
+
+.cal-chip {
+  padding: calc(var(--u) * 0.4) calc(var(--u) * 1.8);
+  border: calc(var(--u) * 0.4) dashed var(--ink);
+  border-radius: calc(var(--u) * 3);
+  font-size: calc(var(--u) * 2.8);
+  opacity: 0.65;
+}
+
+.cal-chip[data-ready] {
+  background: var(--pc);
+  border-style: solid;
+  opacity: 1;
+}
+
+.cal-ready {
+  font-size: calc(var(--u) * 2.8);
+}
