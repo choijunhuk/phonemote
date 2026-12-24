@@ -1,0 +1,155 @@
+.sr-veil {
+  position: absolute;
+  inset: 0;
+  transition: box-shadow 0.12s;
+}
+
+.sr-veil[data-on='red'] {
+  box-shadow: inset 0 0 calc(var(--u) * 16) calc(var(--u) * 2) rgb(238 40 30 / 0.75);
+}
+
+.sr-veil[data-on='amber'] {
+  box-shadow: inset 0 0 calc(var(--u) * 12) calc(var(--u) * 1) rgb(255 170 0 / 0.65);
+}
+
+.sr-light {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: calc(var(--u) * 1);
+  justify-items: center;
+  min-width: calc(var(--u) * 24);
+}
+
+.sr-lamp {
+  width: calc(var(--u) * 5.4);
+  height: calc(var(--u) * 5.4);
+  border: calc(var(--u) * 0.5) solid var(--ink);
+  border-radius: 50%;
+  background: #cdbfa6;
+}
+
+.sr-light[data-on='red'] [data-lamp='red'] {
+  background: #ff3b30;
+}
+
+.sr-light[data-on='amber'] [data-lamp='amber'] {
+  background: #ffb000;
+}
+
+.sr-light[data-on='green'] [data-lamp='green'] {
+  background: #2ee06c;
+}
+
+.sr-word {
+  grid-column: 1 / -1;
+  font-size: calc(var(--u) * 8);
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.sr-light[data-on='red'] {
+  background: #ffd3cc;
+}
+
+.sr-light[data-on='green'] {
+  background: #d6ffdf;
+}
+
+.sr-note {
+  max-width: calc(var(--u) * 42);
+  text-align: right;
+  white-space: pre-line;
+}
+
+.sr-drills {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--u) * 8);
+  left: 0;
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--u) * 1.4);
+}
+
+.sr-drill {
+  width: calc(var(--u) * 27);
+  padding: calc(var(--u) * 0.8);
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  border-radius: calc(var(--u) * 1.6);
+  box-shadow: calc(var(--u) * 0.6) calc(var(--u) * 0.7) 0 rgb(36 20 15 / 0.55);
+  text-align: center;
+}
+
+.sr-drills[data-many='true'] {
+  gap: calc(var(--u) * 0.7);
+}
+
+.sr-drills[data-many='true'] .sr-drill {
+  width: calc(var(--u) * 16.4);
+  padding: calc(var(--u) * 0.5);
+}
+
+.sr-drill[data-moving] {
+  background: #ffd3cc;
+}
+
+.sr-drill-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 0.6);
+}
+
+.sr-drill-head img {
+  width: calc(var(--u) * 4.6);
+  height: calc(var(--u) * 4.6);
+  background: var(--pc);
+  border: calc(var(--u) * 0.3) solid var(--ink);
+  border-radius: calc(var(--u) * 1);
+}
+
+.sr-drill-name {
+  overflow: hidden;
+  font-size: calc(var(--u) * 2.3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sr-drill-main {
+  font-size: calc(var(--u) * 3.8);
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.sr-drill-sub,
+.sr-drill-best {
+  overflow: hidden;
+  font-size: calc(var(--u) * 1.9);
+  white-space: nowrap;
+}
+
+.sr-drill-best {
+  font-size: calc(var(--u) * 1.7);
+}
+
+.sr-drill canvas {
+  display: block;
+  width: 100%;
+  background: #fffdf6;
+  border-radius: calc(var(--u) * 0.8);
+}
+
+/* Low cards: the runners' feet are right above them. */
+.sr .tb-cards[data-size='small'] .tb-card {
+  --size: 0.6;
+}
+
+.sr .tb-cards[data-size='small'] .tb-sub {
+  min-height: 0;
+}
+
+.sr .tb-cards[data-size='small'] .tb-sub:empty {
+  display: none;
+}
