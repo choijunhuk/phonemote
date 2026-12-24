@@ -24,6 +24,13 @@ describe('isViewMessage', () => {
     ).toBe(true);
   });
 
+  it('accepts a hold, and lets an unknown one through to be ignored', () => {
+    expect(check(view({ pad: 'action', hold: 'wheel' }))).toBe(true);
+    expect(check(view({ pad: 'action', hold: 'remote' }))).toBe(true);
+    // A newer game must not blank an older phone over a way of holding it.
+    expect(check(view({ pad: 'action', hold: 'sideways' }))).toBe(true);
+  });
+
   it('rejects wrong shapes', () => {
     expect(check({ type: 'view', view: { pad: 'action' } })).toBe(false);
     expect(check(view(null))).toBe(false);

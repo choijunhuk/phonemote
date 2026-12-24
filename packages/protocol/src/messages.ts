@@ -65,6 +65,13 @@ export interface ControllerView {
   readonly detail?: string;
   readonly accent?: string;
   readonly prompt?: string;
+  /**
+   * How the one-handed style should be held: upright like a remote (the
+   * default), or sideways in both hands like a wheel. About hands, not the
+   * game: the phone still knows nothing about that (P2). A phone ignores a
+   * value it does not know.
+   */
+  readonly hold?: 'remote' | 'wheel';
 }
 
 /** game → server → controller */
