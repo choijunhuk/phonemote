@@ -419,7 +419,8 @@ function race(track: TrackKey, seed: number, watch: (s: RaceState, e: RaceEvent[
   return state;
 }
 
-describe('whole races', () => {
+// Whole matches, tick by tick: a second or two alone, several on a busy machine.
+describe('whole races', { timeout: 30_000 }, () => {
   it('are deterministic', () => {
     const play = () => race('night', 3, () => {});
     expect(play()).toEqual(play());

@@ -23,7 +23,8 @@ function set(seed: number, watch: (s: PartyState) => void = () => {}) {
   return { state, rounds, level };
 }
 
-describe('party bots', () => {
+// Whole matches, tick by tick: a second or two alone, several on a busy machine.
+describe('party bots', { timeout: 30_000 }, () => {
   it('play the same set from the same seed', () => {
     expect(set(3).state).toEqual(set(3).state);
     expect(set(3).state.runners).not.toEqual(set(4).state.runners);

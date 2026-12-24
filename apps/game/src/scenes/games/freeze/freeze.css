@@ -1,0 +1,130 @@
+.ff-gauges {
+  position: absolute;
+  inset: 0;
+}
+
+.ff-chip,
+.ff-tag {
+  position: absolute;
+  translate: -50% 0;
+  background: var(--paper);
+  border: calc(var(--u) * 0.4) solid var(--ink);
+  border-radius: calc(var(--u) * 1.2);
+  box-shadow: calc(var(--u) * 0.4) calc(var(--u) * 0.5) 0 rgb(36 20 15 / 0.5);
+  white-space: nowrap;
+  text-align: center;
+}
+
+.ff-chip {
+  min-width: calc(var(--u) * 13);
+  padding: calc(var(--u) * 0.3) calc(var(--u) * 0.8) calc(var(--u) * 0.6);
+  font-size: calc(var(--u) * 2.6);
+}
+
+.ff-chip[data-good] {
+  background: #c8ffcf;
+}
+
+.ff-chip-bar {
+  height: calc(var(--u) * 1);
+  overflow: hidden;
+  background: #e4d6bb;
+  border-radius: calc(var(--u) * 0.5);
+}
+
+.ff-chip-fill {
+  height: 100%;
+  background: var(--pc);
+  transform-origin: left;
+}
+
+.ff-chip[data-good] .ff-chip-fill {
+  background: #17a845;
+}
+
+.ff-tag {
+  translate: -50% -100%;
+  padding: calc(var(--u) * 0.5) calc(var(--u) * 2);
+  background: var(--sun);
+  font-size: calc(var(--u) * 3.4);
+  rotate: -3deg;
+}
+
+.ff-clock {
+  position: absolute;
+  top: calc(var(--u) * 14.4);
+  left: 50%;
+  width: calc(var(--u) * 56);
+  height: calc(var(--u) * 2);
+  overflow: hidden;
+  translate: -50% 0;
+  background: var(--paper);
+  border: calc(var(--u) * 0.4) solid var(--ink);
+  border-radius: calc(var(--u) * 1.2);
+}
+
+.ff-time {
+  height: 100%;
+  background: #3a6df0;
+  transform-origin: left;
+}
+
+.ff-clock[data-late] .ff-time {
+  background: var(--tomato);
+}
+
+/* The corners of a viewfinder. */
+.ff-finder {
+  position: absolute;
+  inset: calc(var(--u) * 1.6);
+  --c: rgb(255 255 255 / 0.85);
+  --w: calc(var(--u) * 0.8);
+  --l: calc(var(--u) * 8);
+  background:
+    linear-gradient(var(--c) 0 0) left top / var(--l) var(--w),
+    linear-gradient(var(--c) 0 0) left top / var(--w) var(--l),
+    linear-gradient(var(--c) 0 0) right top / var(--l) var(--w),
+    linear-gradient(var(--c) 0 0) right top / var(--w) var(--l),
+    linear-gradient(var(--c) 0 0) left bottom / var(--l) var(--w),
+    linear-gradient(var(--c) 0 0) left bottom / var(--w) var(--l),
+    linear-gradient(var(--c) 0 0) right bottom / var(--l) var(--w),
+    linear-gradient(var(--c) 0 0) right bottom / var(--w) var(--l);
+  background-repeat: no-repeat;
+}
+
+.ff-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+}
+
+.ff-flash.ff-go {
+  animation: ff-flash 0.45s ease-out;
+}
+
+@keyframes ff-flash {
+  0% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ff-flash.ff-go {
+    animation: none;
+  }
+}
+
+/* The toys' own blocks are right above the cards. */
+.ff .tb-cards[data-size='small'] .tb-card {
+  --size: 0.6;
+}
+
+/* Over the pose card, so the picture just taken stays in view. */
+.ff .tb-calls {
+  align-items: flex-start;
+  padding-left: calc(var(--u) * 14);
+}

@@ -70,6 +70,12 @@ const SOUNDS = {
   whistle: (s, g) => {
     for (const at of [0, 0.16]) s.tone(g, 'sine', { from: 2350, to: 2450, at, length: at ? 0.42 : 0.1, gain: 0.16 });
   },
+  /** A camera: the mirror going up, then the curtain coming back. */
+  shutter: (s, g) => {
+    s.hiss(g, 'highpass', { from: 3000, length: 0.03, gain: 0.6 });
+    s.tone(g, 'square', { from: 1800, to: 600, length: 0.03, gain: 0.18 });
+    s.hiss(g, 'bandpass', { from: 1800, to: 900, at: 0.09, length: 0.05, gain: 0.45 }, 2);
+  },
   /** A room full of people, for a second and a half. */
   cheer: (s, g) => {
     s.hiss(g, 'bandpass', { from: 900, to: 1500, length: 1.6, gain: 0.4, attack: 0.3 }, 0.7);
