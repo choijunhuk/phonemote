@@ -60,3 +60,10 @@ export function playerAt(seats: readonly number[], seat: Seat): number | null {
   const playerId = seats[seat - 1];
   return playerId === undefined ? null : playerId;
 }
+
+/** Places for people already in order: 1, 2, 2, 4. Those level with each other share one. */
+export function places<T>(ranked: readonly T[], level: (a: T, b: T) => boolean): number[] {
+  const out: number[] = [];
+  ranked.forEach((one, i) => out.push(i > 0 && level(ranked[i - 1]!, one) ? out[i - 1]! : i + 1));
+  return out;
+}

@@ -92,7 +92,7 @@ export abstract class LayerScene extends BaseGameScene {
         session.reportError(error);
         const note = document.createElement('p');
         note.className = 'arcade-error';
-        note.textContent = '3D 화면을 켜지 못했다. 브라우저의 하드웨어 가속을 켜고 다시 해 보자. 곧 로비로 돌아간다.';
+        note.textContent = '3D 화면을 불러오지 못했다. 인터넷 연결과 브라우저의 하드웨어 가속을 확인하고 다시 해 보자. 곧 로비로 돌아간다.';
         layer.append(note);
       },
     );

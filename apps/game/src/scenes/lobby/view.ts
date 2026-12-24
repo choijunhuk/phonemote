@@ -16,6 +16,8 @@ import { ToyWorld } from '../games/table/world.js';
 const SEATS = 10;
 const GAP = 1.62;
 const TOP = 0.3;
+/** Before a toy that failed to download is asked for again. */
+const RETRY_MS = 5000;
 /** Metres of the row that must fit across the screen. */
 const WIDTH = SEATS * GAP + 1.5;
 const FOV = 26;
@@ -124,8 +126,12 @@ export class LobbyView {
   private fetch(key: FighterKey): void {
     if (this.fetching.has(key)) return;
     this.fetching.add(key);
-    // seat() is called again all the time and will find it.
-    void this.world.fetch(key).finally(() => this.fetching.delete(key));
+    // seat() is called again all the time: it finds the toy, or after a failed
+    // download asks for it once more, but not at once.
+    this.world.fetch(key).then(
+      () => this.fetching.delete(key),
+      () => setTimeout(() => this.fetching.delete(key), RETRY_MS),
+    );
   }
 
   /** Somebody pressed something: their toy answers. */

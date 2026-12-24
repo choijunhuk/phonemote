@@ -2,11 +2,11 @@ import { avatarOf } from '../../avatars.js';
 import { session, type ControllerView, type SessionPlayer } from '../../session.js';
 import { signed } from '../../ui/format.js';
 import type { GameAction } from '../../input/types.js';
-import type { FighterKey } from './brawl/types.js';
+import { FIGHTER_KEYS } from './brawl/types.js';
 import type { GolfHud, MapInfo, Meter, PaneInfo } from './golf/hud.js';
 import type { GolfView } from './golf/view.js';
 import { ToyScene } from './layer.js';
-import { seatOf } from './seats.js';
+import { places, seatOf } from './seats.js';
 import type { TableAudio } from './table/audio.js';
 import type { TableHud } from './table/hud.js';
 import {
@@ -164,9 +164,8 @@ export class Golf extends ToyScene {
     this.audio = new Audio();
     const view = new View(stage);
     this.view = view;
-    const keys = new Set<FighterKey>([1, 2, 3, 4].map(avatarOf));
-    for (const player of session.players) keys.add(avatarOf(player.id));
-    await view.load([...keys], (done) => hud.progress(done));
+    // All of them: whoever takes a seat halfway through may be any toy.
+    await view.load(FIGHTER_KEYS, (done) => hud.progress(done));
     if (this.view !== view) return;
     hud.progress(null);
     this.seat();
@@ -668,6 +667,7 @@ export class Golf extends ToyScene {
     const table = leaderboard(this.state);
     const best = table[0];
     const tied = best !== undefined && table.filter((card) => card.toPar === best.toPar && card.holesPlayed === best.holesPlayed).length > 1;
+    const place = places(table, (a, b) => a.toPar === b.toPar && a.holesPlayed === b.holesPlayed);
     hud.hint(null);
     this.hud?.showResults(
       !best || table.length === 1 ? '라운드 끝' : tied ? '동점!' : `${this.nameOf(best.playerId)} 우승!`,
@@ -678,7 +678,7 @@ export class Golf extends ToyScene {
         color: this.colorOf(card.playerId),
         main: `${card.total}타`,
         sub: `파 대비 ${card.toPar === 0 ? 'E' : signed(card.toPar, 0)} · ${card.holesPlayed}홀`,
-        place: index + 1,
+        place: place[index]!,
       })),
       view.portraits,
     );

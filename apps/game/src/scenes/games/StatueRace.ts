@@ -3,6 +3,7 @@ import type { GameAction } from '../../input/types.js';
 import { session, type ControllerView, type SessionPlayer } from '../../session.js';
 import { FIGHTER_KEYS } from './brawl/types.js';
 import { ToyScene } from './layer.js';
+import { places } from './seats.js';
 import type { StatueHud } from './statue/hud.js';
 import type { StatueView } from './statue/view.js';
 import {
@@ -380,12 +381,18 @@ export class StatueRace extends ToyScene {
       return (racer && bestStops(racer, 1)[0]) ?? Infinity;
     };
     const order = raced ? standings(this.state) : [...this.state.racers].sort((a, b) => best(a.id) - best(b.id));
+    // Whoever is home has a place by the rules; the rest go by what the screen says.
+    const place = places(order, (a, b) =>
+      raced
+        ? a.finishedAt === null && b.finishedAt === null && Math.floor(a.progress) === Math.floor(b.progress)
+        : best(a.id) === best(b.id),
+    );
     return order.map((racer, i) => {
       const player = session.players.find((other) => other.id === racer.id);
       const stop = bestStops(racer, 3);
       return {
         id: racer.id,
-        place: i + 1,
+        place: place[i]!,
         key: avatarOf(racer.id),
         name: player?.name ?? `P${racer.id}`,
         color: player?.color ?? '#ffc61a',

@@ -35,9 +35,13 @@ interface Aim {
   tiltX: number;
   tiltY: number;
   shaking: number;
+  /** Seconds the phone has been still for; null while it moves. */
+  steady: number | null;
   stalled: boolean;
   /** Drift since B: from where, since when. Position alone hides it. */
   from: { x: number; y: number };
+  /** How far it went on the way, which a drift out and back does not show. */
+  path: number;
   since: number;
 }
 
@@ -125,16 +129,19 @@ export class PointerTest extends ToyScene {
     for (const actor of this.actors.values()) world.dismiss(actor);
     this.actors.clear();
     for (const [id, aim] of this.aims) {
-      if (players.some((player) => player.id === id)) continue;
+      // A phone that is away for a moment keeps its score and its mark (D48).
+      if (session.players.some((player) => player.id === id)) continue;
       aim.crosshair.remove();
       this.aims.delete(id);
     }
     const gap = Math.min(2, 13 / Math.max(1, players.length));
     players.forEach((player, i) => {
+      if (!this.aims.has(player.id)) this.aims.set(player.id, this.aimOf(player.color, hud));
       const key = avatarOf(player.id);
       if (!world.portraits[key]) {
         this.cast = '';
-        void world.fetch(key).then(() => this.seat());
+        // Without its toy a phone still aims; the next change of roster tries again.
+        world.fetch(key).then(() => this.seat(), () => {});
         return;
       }
       const actor = world.cast(key, { color: player.color, ring: true });
@@ -142,14 +149,16 @@ export class PointerTest extends ToyScene {
       actor.yaw = -90;
       actor.snap();
       this.actors.set(player.id, actor);
-      if (this.aims.has(player.id)) return;
-      const crosshair = el('pt-aim', hud.box);
-      crosshair.style.setProperty('--pc', player.color);
-      this.aims.set(player.id, {
-        crosshair, x: 0.5, y: 0.5, seen: false, score: 0, tiltX: 0, tiltY: 0, shaking: 0, stalled: false,
-        from: { x: 0.5, y: 0.5 }, since: this.clock,
-      });
     });
+  }
+
+  private aimOf(color: string, hud: TableHud): Aim {
+    const crosshair = el('pt-aim', hud.box);
+    crosshair.style.setProperty('--pc', color);
+    return {
+      crosshair, x: 0.5, y: 0.5, seen: false, score: 0, tiltX: 0, tiltY: 0, shaking: 0, steady: null, stalled: false,
+      from: { x: 0.5, y: 0.5 }, path: 0, since: this.clock,
+    };
   }
 
   protected override onRoster(): void {
@@ -165,6 +174,7 @@ export class PointerTest extends ToyScene {
         aim.tiltY = action.y;
         break;
       case 'pointer_move':
+        if (aim.seen) aim.path += Math.hypot(action.x - aim.x, action.y - aim.y);
         aim.x = action.x;
         aim.y = action.y;
         if (!aim.seen) aim.from = { x: action.x, y: action.y };
@@ -172,6 +182,7 @@ export class PointerTest extends ToyScene {
         break;
       case 'stillness':
         aim.shaking = action.rate;
+        aim.steady = action.still ? action.steadyMs / 1000 : null;
         aim.stalled = action.stalled;
         break;
       case 'swing':
@@ -185,6 +196,7 @@ export class PointerTest extends ToyScene {
         // HOME leaves for the lobby in every game, so re-centring is on B.
         if (action.button === 'B') {
           aim.from = { x: aim.x, y: aim.y };
+          aim.path = 0;
           aim.since = this.clock;
           this.audio?.play('tick');
         }
@@ -238,26 +250,31 @@ export class PointerTest extends ToyScene {
       balloon.group.position.set(balloon.x + sway * (0.16 + balloon.gust * 0.5), balloon.y + Math.sin(this.clock * 0.8 + balloon.phase) * 0.14, DEPTH);
       balloon.group.rotation.z = -sway * (0.06 + balloon.gust * 0.25);
     });
-    const crowded = this.aims.size > 4;
+    const { size } = this.aims;
+    const here = new Set(session.presentPlayers.map((player) => player.id));
+    for (const [id, aim] of this.aims) aim.crosshair.hidden = !aim.seen || !here.has(id);
     const infos = session.presentPlayers.flatMap((player) => {
       const aim = this.aims.get(player.id);
       if (!aim) return [];
       const lean = this.actors.get(player.id)?.group;
       lean?.rotation.set(-aim.tiltY * 0.5, 0, -aim.tiltX * 0.5);
-      aim.crosshair.hidden = !aim.seen;
       aim.crosshair.style.left = `${aim.x * 100}%`;
       aim.crosshair.style.top = `${aim.y * 100}%`;
       const wandered = Math.hypot(aim.x - aim.from.x, aim.y - aim.from.y) * 100;
+      const drift = `밀림 ${wandered.toFixed(0)}%/${Math.floor(this.clock - aim.since)}초`;
+      const hand = aim.steady === null ? `흔들림 ${aim.shaking.toFixed(1)}` : `정지 ${aim.steady.toFixed(0)}초`;
       return [{
         id: player.id,
         key: avatarOf(player.id),
         name: player.name,
         color: player.color,
         main: `${aim.score}개`,
-        // Ten cards have room for one number: the one B is there to measure.
+        // Ten cards have room for one number, the one B is there to measure; four for two.
         sub: aim.stalled
           ? '센서 멈춤'
-          : `${crowded ? '' : `흔들림 ${aim.shaking.toFixed(1)} · `}밀림 ${wandered.toFixed(0)}%/${Math.floor(this.clock - aim.since)}초`,
+          : size > 4
+            ? drift
+            : `${hand} · ${drift}${size > 3 ? '' : ` · 길이 ${(aim.path * 100).toFixed(0)}%`}`,
       }];
     });
     hud.showCards(infos, world.portraits);

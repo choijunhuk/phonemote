@@ -2,7 +2,7 @@ import { avatarOf } from '../../avatars.js';
 import { session, type ControllerView, type SessionPlayer } from '../../session.js';
 import { signed } from '../../ui/format.js';
 import type { CanonicalAngles, GameAction } from '../../input/types.js';
-import type { FighterKey } from './brawl/types.js';
+import { FIGHTER_KEYS } from './brawl/types.js';
 import type { ArcheryHud, LaneInfo } from './archery/hud.js';
 import type { ArcheryView } from './archery/view.js';
 import { ToyScene } from './layer.js';
@@ -115,9 +115,8 @@ export class Archery extends ToyScene {
     const view = new View(stage);
     this.view = view;
     view.onImpact = (_id, shot) => this.impact(shot);
-    const keys = new Set<FighterKey>([1, 2, 3, 4].map(avatarOf));
-    for (const player of session.players) keys.add(avatarOf(player.id));
-    await view.load([...keys], (done) => hud.progress(done));
+    // All of them: whoever takes a seat halfway through may be any toy.
+    await view.load(FIGHTER_KEYS, (done) => hud.progress(done));
     if (this.view !== view) return;
     hud.progress(null);
     this.seat();

@@ -334,6 +334,56 @@ test('a race keeps its speed on a machine that manages ten frames a second', asy
   expect(problems).toEqual([]);
 });
 
+for (const hz of [60, 120]) {
+  test(`a game nobody is in goes back to the lobby at ${hz} frames a second`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('./?signal=local');
+    await waitForLobby(page, 0);
+    await page.evaluate(() => (window as TestWindow).phonemote?.game.scene.getScene('lobby').scene.start('party', { mode: 'versus' }));
+    await page.waitForFunction(() => (window as TestWindow).phonemote?.game.scene.getScene('party').playing);
+    const seconds = await page.evaluate((frameMs) => {
+      const handle = (window as TestWindow).phonemote;
+      if (!handle) throw new Error('the page handle is missing');
+      const { loop, scene } = handle.game;
+      loop.sleep();
+      let now = performance.now();
+      const from = now;
+      while (!scene.isActive('lobby') && now - from < 90_000) {
+        now += frameMs;
+        scene.update(now, frameMs);
+        scene.isProcessing = false;
+      }
+      return (now - from) / 1000;
+    }, 1000 / hz);
+    // A moment of it went by for real before the clock was taken over.
+    expect(seconds).toBeGreaterThan(50);
+    expect(seconds).toBeLessThan(62);
+  });
+}
+
+test('a game whose toys do not download says so and lets go', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.route('**/*.glb', (route) => route.abort());
+  await page.goto('./?signal=local&fake=2');
+  await waitForLobby(page, 2);
+  await page.evaluate(() => (window as TestWindow).phonemote?.game.scene.getScene('lobby').scene.start('tennis', { mode: 'versus' }));
+  const note = page.locator('.arcade-error');
+  await expect(note).toBeVisible();
+  // Visible to the person, not only to the page: nothing lies on top of it. The
+  // screens let the mouse through, and what does that is not found at a point.
+  await page.addStyleTag({ content: '* { pointer-events: auto !important }' });
+  expect(
+    await note.evaluate((node) => {
+      const { innerWidth, innerHeight } = window;
+      return node.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2));
+    }),
+  ).toBe(true);
+  await page.screenshot({ path: `${SCREENS}/failed-download.png` });
+  await expect.poll(() => page.evaluate(() => (window as TestWindow).phonemote?.game.scene.isActive('lobby')), { timeout: 15_000 }).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 for (const game of GAMES) {
   for (const mode of game.modes) {
     test(`${game.key} / ${mode.key}: ${TOTAL_SECONDS}s of play without an error`, async ({

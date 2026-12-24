@@ -50,6 +50,8 @@ export interface Seat {
 export abstract class ArcadeScene extends LayerScene {
   private readonly pads = new Map<number, Pad>();
   private behind = 0;
+  /** Seconds to the lobby, if the last tick asked for that; 0 if not. */
+  private leaving = 0;
   private sinceDraw = 0;
   /** Seconds of slow motion left, and how slow. */
   private slowFor = 0;
@@ -64,6 +66,7 @@ export abstract class ArcadeScene extends LayerScene {
   protected override build(): void {
     this.pads.clear();
     this.behind = 0;
+    this.leaving = 0;
     this.sinceDraw = 0;
     this.slowFor = 0;
     super.build();
@@ -74,6 +77,11 @@ export abstract class ArcadeScene extends LayerScene {
     this.pads.clear();
   }
 
+  protected override returnToLobbyAfter(seconds: number): void {
+    this.leaving = seconds;
+    super.returnToLobbyAfter(seconds);
+  }
+
   protected advance(elapsed: number): void {
     const rate = this.slowFor > 0 ? this.slowRate : 1;
     this.slowFor = Math.max(0, this.slowFor - elapsed);
@@ -81,6 +89,7 @@ export abstract class ArcadeScene extends LayerScene {
     // A hair of slack: sixty frames of 1/60 must be sixty ticks, not fifty-nine.
     while (this.behind >= TICK_S - 1e-6) {
       this.behind -= TICK_S;
+      this.leaving = 0;
       this.tick();
       for (const pad of this.pads.values()) {
         pad.pressed.clear();
@@ -95,6 +104,9 @@ export abstract class ArcadeScene extends LayerScene {
       }
     }
     this.sinceDraw += elapsed * rate;
+    // Above sixty frames a second some frames have no tick in them, and a frame
+    // that does not ask to leave calls the countdown off. They ask for the last one.
+    if (this.leaving > 0) super.returnToLobbyAfter(this.leaving);
   }
 
   protected drawLayer(): void {

@@ -20,6 +20,7 @@ import {
   type FreezePlayer,
   type FreezeState,
 } from './freezeState.js';
+import { places } from './seats.js';
 import type { TableAudio } from './table/audio.js';
 import type { CardInfo, ResultRow, TableHud } from './table/hud.js';
 import type { ToyWorld } from './table/world.js';
@@ -311,20 +312,20 @@ export class FreezeFrame extends ToyScene {
   }
 
   private results(): ResultRow[] {
-    return [...this.state.players]
-      .sort((a, b) => b.score - a.score)
-      .map((mine, i) => {
-        const player = session.players.find((other) => other.id === mine.id);
-        return {
-          id: mine.id,
-          place: i + 1,
-          key: avatarOf(mine.id),
-          name: player?.name ?? `P${mine.id}`,
-          color: player?.color ?? '#ffc61a',
-          main: `${mine.score}점`,
-          sub: mine.out ? '탈락' : `남은 ♥ ${mine.hearts}`,
-        };
-      });
+    const ranked = [...this.state.players].sort((a, b) => b.score - a.score);
+    const place = places(ranked, (a, b) => a.score === b.score);
+    return ranked.map((mine, i) => {
+      const player = session.players.find((other) => other.id === mine.id);
+      return {
+        id: mine.id,
+        place: place[i]!,
+        key: avatarOf(mine.id),
+        name: player?.name ?? `P${mine.id}`,
+        color: player?.color ?? '#ffc61a',
+        main: `${mine.score}점`,
+        sub: mine.out ? '탈락' : `남은 ♥ ${mine.hearts}`,
+      };
+    });
   }
 
   private hintText(): string {
@@ -351,6 +352,7 @@ export class FreezeFrame extends ToyScene {
     const best = leader(this.state);
     if (!best) return '끝!';
     if (this.state.players.length === 1) return `${this.state.round - 1}라운드 버팀! ${best.score}점`;
+    if (this.state.players.some((other) => other !== best && other.score === best.score)) return '동점!';
     const name = session.players.find((player) => player.id === best.id)?.name ?? `P${best.id}`;
     return `${name} 승리!`;
   }

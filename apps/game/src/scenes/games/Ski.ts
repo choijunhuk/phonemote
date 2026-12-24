@@ -2,6 +2,7 @@ import { avatarOf } from '../../avatars.js';
 import { session, type ControllerView, type SessionPlayer } from '../../session.js';
 import type { GameAction } from '../../input/types.js';
 import { ToyScene } from './layer.js';
+import { places } from './seats.js';
 import type { SkiHud } from './ski/hud.js';
 import type { SkiView, Skier } from './ski/view.js';
 import type { TableAudio } from './table/audio.js';
@@ -440,13 +441,14 @@ export class Ski extends ToyScene {
           ? `${this.nameOf(ranked[0].id)} 우승!`
           : '완주!'
         : '완주자 없음';
+    const place = places(ranked, (a, b) => config.timed && resultSeconds(a) === resultSeconds(b));
     hud.showResults(
       title,
       ranked.map((racer, i) => {
         const seconds = resultSeconds(racer);
         return {
           id: racer.id,
-          place: i + 1,
+          place: place[i]!,
           key: avatarOf(racer.id),
           name: this.nameOf(racer.id),
           color: this.colorOf(racer.id),
