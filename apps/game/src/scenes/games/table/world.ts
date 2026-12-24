@@ -295,6 +295,11 @@ export class ToyWorld {
     return { ready: this.ready, actors: this.actors.size, particles: this.effects.count, calls, triangles, low: this.low };
   }
 
+  /** What the card holds: growing across rematches is a leak. */
+  memory(): { geometries: number; textures: number } {
+    return { ...this.renderer.info.memory };
+  }
+
   dispose(): void {
     this.disposed = true;
     this.ready = false;

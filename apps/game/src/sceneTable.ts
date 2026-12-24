@@ -3,6 +3,7 @@ import { Archery } from './scenes/games/Archery.js';
 import { Bowling } from './scenes/games/Bowling.js';
 import { Brawl } from './scenes/games/Brawl.js';
 import { Kart } from './scenes/games/Kart.js';
+import { Party } from './scenes/games/Party.js';
 import { FreezeFrame } from './scenes/games/FreezeFrame.js';
 import { Golf } from './scenes/games/Golf.js';
 import { Ski } from './scenes/games/Ski.js';
@@ -23,6 +24,7 @@ import { GAMES } from './games.js';
 const SCENES: Readonly<Record<string, new () => Phaser.Scene>> = {
   brawl: Brawl,
   kart: Kart,
+  party: Party,
   bowling: Bowling,
   golf: Golf,
   archery: Archery,
