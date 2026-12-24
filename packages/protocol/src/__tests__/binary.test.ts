@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BUTTON,
+  SENSOR_FIELD,
   SENSOR_FLAG,
   SENSOR_FRAME_BYTES,
   SENSOR_FRAME_BYTES_V1,
@@ -106,6 +107,20 @@ describe('sensor frame codec', () => {
     expect(decode(5, -5)).toEqual([1, -1]);
     expect(decode(Infinity, -Infinity)).toEqual([1, -1]);
     expect(decode(Number.NaN, 1)).toEqual([0, 1]);
+  });
+
+  it('never lets a NaN or an Infinity through', () => {
+    for (const poison of [Number.NaN, Infinity, -Infinity]) {
+      const bytes = encodeSensor(makeFrame());
+      const view = new DataView(bytes);
+      for (let field = 0; field < bytes.byteLength / 4; field += 1) {
+        if (field !== SENSOR_FIELD.screenOrientation) view.setFloat32(field * 4, poison, true);
+      }
+      const { orientation, rotationRate, acceleration, ...rest } = decodeSensor(bytes);
+      for (const value of Object.values({ ...rest, ...acceleration, a: orientation.alpha, b: orientation.beta, c: orientation.gamma, d: rotationRate.alpha, e: rotationRate.beta, f: rotationRate.gamma })) {
+        expect(Number.isFinite(value)).toBe(true);
+      }
+    }
   });
 
   it('round-trips a frame', () => {

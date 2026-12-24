@@ -76,6 +76,8 @@ interface Racer extends Kart {
   course: number;
   index: number;
   safeIndex: number;
+  /** Progress when it was there: a rail can be ridden for half a lap without a safe spot. */
+  safeProgress: number;
   driftTicks: number;
   prevDrift: boolean;
   wrongTicks: number;
@@ -156,6 +158,7 @@ export function createRace(config: RaceConfig): RaceState {
       course: p.heading,
       index,
       safeIndex: index,
+      safeProgress: at - 1,
       driftTicks: 0,
       prevDrift: false,
       wrongTicks: 0,
@@ -456,7 +459,10 @@ function vertical(
         const ahead = ((g.from - here.at + 1) % 1) * track.length;
         return ahead < 35;
       });
-      if (clearOfGap && Math.abs(here.offset) < here.width / 2 - 1.2 && k.spin === 0) k.safeIndex = here.index;
+      if (clearOfGap && Math.abs(here.offset) < here.width / 2 - 1.2 && k.spin === 0) {
+        k.safeIndex = here.index;
+        k.safeProgress = k.progress + lapStep(k.at, here.at);
+      }
       return;
     }
     return;
@@ -477,19 +483,22 @@ function vertical(
     k.vz = 0;
     k.boost = 0;
     k.magnet = 0;
-    k.drift = 0;
-    k.driftLevel = 0;
+    k.magnetTarget = null;
+    endDrift(k, events, false);
   }
+}
+
+/** From one place on the lap to another the short way round, in laps. */
+function lapStep(from: number, to: number): number {
+  const delta = to - from;
+  return delta > 0.5 ? delta - 1 : delta < -0.5 ? delta + 1 : delta;
 }
 
 function respawn(track: Track, k: Racer, events: RaceEvent[]): void {
   const p = sampleAt(track, k.safeIndex);
   const n = track.samples.length;
-  // Back to where the road was last sound; the lap count goes back with it.
-  let delta = (p.at - k.at) % 1;
-  if (delta > 0.5) delta -= 1;
-  if (delta < -0.5) delta += 1;
-  k.progress += delta;
+  // Back to where the road was last sound; the progress goes back with it.
+  k.progress = k.safeProgress;
   k.at = p.at;
   k.index = k.safeIndex % n;
   k.x = p.x;
@@ -508,11 +517,8 @@ function respawn(track: Track, k: Racer, events: RaceEvent[]): void {
 
 /** Progress is the signed sum of movement along the line, so the line cannot be farmed. */
 function lapping(state: Race, track: Track, k: Racer, here: Location, events: RaceEvent[]): void {
-  let delta = here.at - k.at;
-  if (delta > 0.5) delta -= 1;
-  if (delta < -0.5) delta += 1;
+  k.progress += lapStep(k.at, here.at);
   k.at = here.at;
-  k.progress += delta;
 
   const forward = k.speed * Math.cos(wrapAngle(k.course - here.heading));
   k.wrongTicks = forward < -3 ? k.wrongTicks + 1 : forward > 1 ? 0 : k.wrongTicks;
@@ -527,11 +533,9 @@ function lapping(state: Race, track: Track, k: Racer, here: Location, events: Ra
   const endless = state.config.mode === 'practice';
   events.push({ kind: 'lap', id: k.id, lap: k.lap, ticks, final: !endless && k.lap === state.track.laps - 1 });
   if (!endless && k.lap >= state.track.laps) {
+    // `rank` says in which place, once everybody has moved.
     k.finishedAt = state.raceTick;
-    const place = state.karts.filter((o) => o.finishedAt !== null).length;
-    k.place = place;
     k.auto = createDriverBot(k.id, state.config.seed, 0.6);
-    events.push({ kind: 'finish', id: k.id, place, ticks: state.raceTick });
   }
 }
 
@@ -761,17 +765,18 @@ function fly(state: Race, track: Track, p: Missile, spent: Set<Missile>, events:
   }
 }
 
-/** Finishers in order of finishing, everybody else by how far they have got. */
+/** Finishers in order of finishing, everybody else, and any who cross together, by how far they have got. */
 function rank(state: RaceState, events: RaceEvent[]): void {
   const order = [...racers(state)].sort(
     (a, b) =>
       (a.finishedAt ?? Infinity) - (b.finishedAt ?? Infinity) ||
-      (a.finishedAt !== null ? a.place - b.place : b.progress - a.progress) ||
+      (a.finishedAt !== null && a.finishedAt < state.raceTick ? a.place - b.place : b.progress - a.progress) ||
       a.seat - b.seat,
   );
   order.forEach((k, i) => {
     if (k.place !== i + 1) events.push({ kind: 'place', id: k.id, from: k.place, to: i + 1 });
     k.place = i + 1;
+    if (k.finishedAt === state.raceTick) events.push({ kind: 'finish', id: k.id, place: k.place, ticks: state.raceTick });
   });
 }
 

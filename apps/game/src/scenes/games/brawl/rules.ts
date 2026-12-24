@@ -949,12 +949,17 @@ function resolveBlast(state: BrawlState, events: BrawlEvent[]): void {
     if (state.config.mode !== 'practice' && f.stocks === 0) {
       f.outTick = state.tick;
       setAction(f, 'out');
-      f.place = all.filter((o) => o.action !== 'out').length + 1;
     } else {
       f.respawnIn = RESPAWN_TICKS;
       setAction(f, 'gone');
     }
   }
+  // Out together: whoever dealt more is placed higher, as at the end of the match.
+  const standing = all.filter((o) => o.action !== 'out').length;
+  all
+    .filter((f) => f.action === 'out' && f.outTick === state.tick)
+    .sort((a, b) => b.damageDealt - a.damageDealt || a.seat - b.seat)
+    .forEach((f, i) => (f.place = standing + 1 + i));
 }
 
 function respawn(f: Body, events: BrawlEvent[]): void {

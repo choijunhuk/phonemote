@@ -9,6 +9,11 @@ describe('wheelFlipped', () => {
     expect(wheelFlipped(0, 90, false)).toBe(true);
   });
 
+  it('follows it on a phone leaning well back too', () => {
+    expect(wheelFlipped(0, 27, false)).toBe(true);
+    expect(wheelFlipped(0, -27, true)).toBe(false);
+  });
+
   it('keeps still in between, and without a sensor', () => {
     for (const was of [true, false]) {
       expect(wheelFlipped(0, 0, was)).toBe(was);

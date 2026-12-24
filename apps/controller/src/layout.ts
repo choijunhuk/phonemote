@@ -15,6 +15,7 @@ export const LAYOUT_BUTTONS: Record<PadLayout, readonly PadButton[]> = {
 
 /** How far onto the other short edge before the wheel is drawn the other way up. */
 const FLIP = 0.5;
+const FLAT = 0.35;
 
 /**
  * Which short edge of a phone held as a wheel is on top, from its raw
@@ -23,7 +24,11 @@ const FLIP = 0.5;
  * way up on a page that rotation lock keeps upright; steering is the game's.
  */
 export function wheelFlipped(beta: number, gamma: number, previous: boolean): boolean {
-  const upX = -Math.cos((beta * Math.PI) / 180) * Math.sin((gamma * Math.PI) / 180);
+  const b = (beta * Math.PI) / 180;
+  const x = -Math.cos(b) * Math.sin((gamma * Math.PI) / 180);
+  // In the screen's plane; near flat on a table neither edge is on top.
+  const flat = Math.hypot(x, Math.sin(b));
+  const upX = flat > FLAT ? x / flat : 0;
   return previous ? upX < FLIP : upX < -FLIP;
 }
 

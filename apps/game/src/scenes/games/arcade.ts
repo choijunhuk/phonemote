@@ -152,6 +152,12 @@ export abstract class ArcadeScene extends BaseGameScene {
         pad.pressed.clear();
         pad.swing = null;
         pad.quiet += 1;
+        if (pad.quiet === QUIET_TICKS) {
+          pad.x = 0;
+          pad.y = 0;
+          pad.up = null;
+          pad.held.clear();
+        }
       }
     }
     this.sinceDraw += dt * rate;

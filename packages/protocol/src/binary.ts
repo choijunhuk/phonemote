@@ -59,9 +59,12 @@ export class MalformedSensorFrameError extends Error {
   }
 }
 
+/** Far beyond any reading or clock, and small enough to square and add. */
+const LARGEST = 1e12;
+
 /** The stick arrives from a stranger's phone: never trust its range. */
 function stickValue(value: number): number {
-  return Number.isNaN(value) ? 0 : Math.min(1, Math.max(-1, value));
+  return Math.min(1, Math.max(-1, value));
 }
 
 /**
@@ -80,7 +83,12 @@ export function decodeSensor(buffer: ArrayBuffer): SensorFrame {
   }
 
   const view = new DataView(buffer);
-  const get = (field: number): number => view.getFloat32(field * 4, LITTLE_ENDIAN);
+  // The bytes come from a stranger's phone. One NaN let through here, or an
+  // Infinity that becomes one, would stay in every filter and kart it touched.
+  const get = (field: number): number => {
+    const value = view.getFloat32(field * 4, LITTLE_ENDIAN);
+    return Number.isNaN(value) ? 0 : Math.min(LARGEST, Math.max(-LARGEST, value));
+  };
 
   const screenOrientation = Math.round(get(SENSOR_FIELD.screenOrientation));
   if (!isScreenOrientationValue(screenOrientation)) {

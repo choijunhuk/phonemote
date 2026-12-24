@@ -156,8 +156,16 @@ export class ControllerUi {
   }
 
   /** Nothing may stay pressed once the player cannot reach the pad. */
-  releasePad(): boolean {
+  releasePad(): void {
+    this.buttons = 0;
+    this.latched = 0;
+    for (const button of this.padSection.querySelectorAll('.btn.down')) {
+      button.classList.remove('down');
+    }
     this.actionPad.release();
+  }
+
+  get padShown(): boolean {
     return this.actionShown;
   }
 
@@ -168,11 +176,6 @@ export class ControllerUi {
     if (action === this.actionShown) return;
 
     // A finger on the pad being hidden would otherwise never be seen to lift.
-    this.buttons = 0;
-    this.latched = 0;
-    for (const button of this.padSection.querySelectorAll('.btn.down')) {
-      button.classList.remove('down');
-    }
     this.releasePad();
     this.actionShown = action;
     this.actionPad.root.classList.toggle('hidden', !action);

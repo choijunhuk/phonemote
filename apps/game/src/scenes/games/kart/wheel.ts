@@ -46,5 +46,7 @@ export function wheelSteer(up: Up, side: 1 | -1): number {
 
 /** Which way round the phone is held; keeps `previous` unless clearly otherwise. */
 export function wheelSide(up: Up, previous: 1 | -1): 1 | -1 {
-  return up.x * previous < -SWAP ? (-previous as 1 | -1) : previous;
+  // Measured in the screen's plane, so a phone leaning far back counts the same.
+  const flat = Math.hypot(up.x, up.y);
+  return flat > FLAT && (up.x / flat) * previous < -SWAP ? (-previous as 1 | -1) : previous;
 }

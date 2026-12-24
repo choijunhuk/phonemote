@@ -177,10 +177,20 @@ function run(roomCode: string, name: string): void {
     if (wait <= 0) sendTouch();
     else touchTimer = window.setTimeout(sendTouch, wait);
   });
+  const letGo = (): void => {
+    ui.releasePad();
+    send(sensors.read(), true);
+  };
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') return;
-    if (ui.releasePad()) send(sensors.read(), true);
+    if (document.visibilityState !== 'visible') letGo();
   });
+  // The action pad moves its buttons from under the fingers when the page turns.
+  // The classic one does not, and a bowler's ball must not leave the hand for it.
+  const moved = (): void => {
+    if (ui.padShown) letGo();
+  };
+  screen.orientation?.addEventListener('change', moved);
+  window.addEventListener('blur', moved);
 
   /**
    * Sending is driven by the sensor, so a stalled sensor would take the buttons

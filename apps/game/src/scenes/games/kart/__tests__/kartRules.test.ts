@@ -58,6 +58,7 @@ function put(state: RaceState, id: number, at: number, speed = 0, offset = 0): K
     at: p.at,
     index,
     safeIndex: index,
+    safeProgress: p.at,
     progress: p.at,
     lap: 0,
     grounded: true,
@@ -211,7 +212,10 @@ describe('driving', () => {
     // Past the kicker already: straight into the hole. The last safe spot is well back.
     put(state, 1, gap!.from - 0.002, 5);
     const track = trackOf('desk');
-    (one(state) as Kart & { safeIndex: number }).safeIndex = Math.round((gap!.from - 0.06) * track.samples.length);
+    Object.assign(one(state), {
+      safeIndex: Math.round((gap!.from - 0.06) * track.samples.length),
+      safeProgress: gap!.from - 0.06,
+    });
     const events = run(state, 200);
     expect(of(events, 'fall')).toHaveLength(1);
     expect(of(events, 'respawn')).toHaveLength(1);
@@ -501,6 +505,33 @@ describe('whole races', () => {
     expect(of(run(state, 1200), 'over')).toHaveLength(1);
     expect(one(state).place).toBe(1);
     expect(run(state, 5)).toEqual([]);
+  });
+
+  it('give the place to whoever is further over the line when two cross at once', () => {
+    const state = started(2);
+    for (const [id, over] of [[1, 0.0004], [2, 0.0012]] as const) {
+      const k = put(state, id, 1 - 0.0002 + over / 10, 30, id === 1 ? -2 : 2);
+      Object.assign(k, { lap: 2, progress: 3 - 0.0002 + over / 10 });
+    }
+    const events = drive(state, 5);
+    const finishes = of(events, 'finish');
+    expect(finishes.map((e) => [e.id, e.place])).toEqual([[2, 1], [1, 2]]);
+    expect(finishes[0]!.ticks).toBe(finishes[1]!.ticks);
+    expect([one(state, 1).place, one(state, 2).place]).toEqual([2, 1]);
+  });
+
+  it('do not hand out a lap for falling off after half a lap along the rail', () => {
+    const state = started(1);
+    const k = put(state, 1, 0.05, 20);
+    run(state, 2);
+    const safe = k.progress;
+    // What riding a rail does: far along, with no safe spot since.
+    const racer = k as Kart & { safeIndex: number; safeProgress: number };
+    const { safeIndex, safeProgress } = racer;
+    put(state, 1, 0.6, 0);
+    Object.assign(racer, { safeIndex, safeProgress, progress: safe + 0.55, respawnIn: 1 });
+    run(state, 1);
+    expect(k.progress).toBeCloseTo(safe, 1);
   });
 
   it('end even if the only person never gets there', () => {

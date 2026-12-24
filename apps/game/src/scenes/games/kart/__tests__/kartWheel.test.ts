@@ -50,6 +50,9 @@ describe('the phone as a wheel', () => {
   it('notices which way round it is held, and does not flicker at full lock', () => {
     expect(wheelSide(held(-1, 0), 1)).toBe(-1);
     expect(wheelSide(held(1, 0), -1)).toBe(1);
+    // Leaning well back, as from a sofa.
+    expect(wheelSide(held(-1, 0, 63), 1)).toBe(-1);
+    expect(wheelSide(held(-1, 0, 85), 1)).toBe(1);
     expect(wheelSide(held(1, 90), 1)).toBe(1);
     expect(wheelSide({ x: 0, y: 1, z: 0 }, -1)).toBe(-1);
   });

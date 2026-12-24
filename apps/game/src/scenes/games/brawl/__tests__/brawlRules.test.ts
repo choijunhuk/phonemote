@@ -585,6 +585,16 @@ describe('stocks, credit and the end', () => {
     expect(run(state, 5)).toEqual([]);
   });
 
+  it('places two who go out together by what they dealt', () => {
+    const state = start(['bolt', 'mochi', 'pepper', 'anchor'], { stocks: 1 });
+    alone(state);
+    one(state, 1).damageDealt = 200;
+    one(state, 2).damageDealt = 10;
+    for (const id of [1, 2]) put(one(state, id), 0, -100, false);
+    expect(of(run(state, 1), 'ko')).toHaveLength(2);
+    expect([one(state, 1).place, one(state, 2).place]).toEqual([3, 4]);
+  });
+
   it('decides time-up by stocks, then damage', () => {
     const state = start(['bolt', 'bolt', 'bolt'], { timeLimit: 100 });
     one(state, 1).damage = 50;
