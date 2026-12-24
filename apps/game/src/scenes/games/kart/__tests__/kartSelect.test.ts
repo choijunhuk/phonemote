@@ -68,4 +68,14 @@ describe('kart select', () => {
       expect(slots.map((s) => s.id), key).toEqual(people);
     }
   });
+
+  it('moves a row with up and down, and starts on the toy somebody was last', () => {
+    const state = createKartSelect('versus', [1], () => 'mochi');
+    expect(state.slots[0]!.cursor).toBe('mochi');
+    step(state, { 1: { y: -1 } });
+    expect(state.slots[0]!.cursor).toBe('waddle');
+    step(state, { 1: {} });
+    step(state, { 1: { y: 1 } });
+    expect(state.slots[0]!.cursor).toBe('mochi');
+  });
 });

@@ -1,3 +1,4 @@
+import { avatarOf, chooseAvatar } from '../../avatars.js';
 import { session, type ControllerView, type SessionPlayer } from '../../session.js';
 import { ArcadeScene, type Pad, type Seat } from './arcade.js';
 import { ROSTER } from './brawl/roster.js';
@@ -112,7 +113,7 @@ export class Kart extends ArcadeScene {
     this.screen = 'select';
     this.race = null;
     this.people = [];
-    this.choice = createKartSelect(this.rulesMode, session.presentPlayers.slice(0, WINDOWS).map((player) => player.id));
+    this.choice = createKartSelect(this.rulesMode, session.presentPlayers.slice(0, WINDOWS).map((player) => player.id), avatarOf);
     this.view?.setRace(null, [], []);
     this.audio?.startMusic('select');
     this.hud?.setHint(null);
@@ -129,7 +130,7 @@ export class Kart extends ArcadeScene {
       const here = new Set(session.presentPlayers.map((player) => player.id));
       for (const slot of [...choice.slots]) if (!here.has(slot.id)) removePerson(choice, slot.id);
       for (const id of here) {
-        if (choice.slots.length < WINDOWS && !choice.slots.some((slot) => slot.id === id)) addPerson(choice, id);
+        if (choice.slots.length < WINDOWS && !choice.slots.some((slot) => slot.id === id)) addPerson(choice, id, avatarOf(id));
       }
     }
     for (const player of session.players) if (!player.present) this.letGo(player.id);
@@ -181,7 +182,7 @@ export class Kart extends ArcadeScene {
         const confirm = pad.pressed.has('A') || pad.pressed.has('TRIGGER');
         // On your own in a race for several you can look, but not set off.
         const waits = short && choice.step === 'track';
-        return [id, { x: this.steerOf(id, pad), confirm: confirm && !waits, cancel: pad.pressed.has('B') }] as const;
+        return [id, { x: this.steerOf(id, pad), y: pad.wand ? 0 : pad.y, confirm: confirm && !waits, cancel: pad.pressed.has('B') }] as const;
       }),
     );
     for (const event of stepKartSelect(choice, inputs)) {
@@ -189,6 +190,8 @@ export class Kart extends ArcadeScene {
       if (event.kind === 'ready') {
         audio?.selectReady();
         this.buzz(event.id, [30]);
+        const slot = choice.slots.find((other) => other.id === event.id);
+        if (slot) chooseAvatar(slot.id, slot.cursor);
       }
       if (event.kind === 'start') {
         this.startRace(choice);

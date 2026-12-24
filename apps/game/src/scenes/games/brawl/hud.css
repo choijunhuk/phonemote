@@ -33,8 +33,6 @@
 }
 
 /* Every printed piece shares one die cut. */
-.bh-panel,
-.bh-tab,
 .bh-card-body,
 .bh-timer,
 .bh-practice,
@@ -108,7 +106,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: calc(var(--u) * 1.6);
+  gap: calc(var(--u) * 2.6);
 }
 
 .bh-title {
@@ -117,81 +115,6 @@
   font-size: calc(var(--u) * 6);
   font-weight: 900;
   transform: rotate(-2deg);
-}
-
-.bh-panels {
-  display: flex;
-  gap: calc(var(--u) * 3);
-}
-
-.bh-column {
-  display: flex;
-  flex-direction: column;
-  width: calc(var(--u) * 39);
-  transform: rotate(-1deg);
-}
-
-.bh-column:nth-child(even) {
-  transform: rotate(1.2deg);
-}
-
-/* Room for all four cursors on one panel, so nothing moves when they gather. */
-.bh-tabs {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: calc(var(--u) * 0.5);
-  height: calc(var(--u) * 21);
-  padding: 0 calc(var(--u) * 1.2) calc(var(--u) * 0.8);
-}
-
-.bh-tab {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--u) * 0.9);
-  height: calc(var(--u) * 4.6);
-  padding: 0 calc(var(--u) * 1);
-  background: var(--pc);
-  font-size: calc(var(--u) * 2.4);
-  border-radius: calc(var(--u) * 1);
-  box-shadow: calc(var(--u) * 0.4) calc(var(--u) * 0.5) 0 rgb(36 20 15 / 0.55);
-}
-
-.bh-tab-seat,
-.bh-tab-ready,
-.bh-card-seat {
-  flex: none;
-  padding: 0 calc(var(--u) * 0.7);
-  border-radius: calc(var(--u) * 0.6);
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.bh-tab-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.bh-tab-ready {
-  background: var(--paper);
-  color: var(--ink);
-  transform: rotate(-4deg) scale(1.08);
-  border: calc(var(--u) * 0.3) solid var(--ink);
-}
-
-.bh-panel {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: calc(var(--u) * 1.4);
-  text-align: center;
-}
-
-.bh-column[data-picked] .bh-panel {
-  background: #ffe48a;
 }
 
 .bh-portrait {
@@ -217,88 +140,6 @@
   visibility: hidden;
 }
 
-.bh-panel .bh-portrait {
-  align-self: stretch;
-  height: calc(var(--u) * 21);
-}
-
-.bh-column[data-key='bolt'] .bh-portrait {
-  --pc: #ffd23f;
-}
-.bh-column[data-key='mochi'] .bh-portrait {
-  --pc: #ffb3c7;
-}
-.bh-column[data-key='pepper'] .bh-portrait {
-  --pc: #ff7a59;
-}
-.bh-column[data-key='anchor'] .bh-portrait {
-  --pc: #6cc4e0;
-}
-.bh-column[data-key='prickle'] .bh-portrait {
-  --pc: #e58fd0;
-}
-.bh-column[data-key='scoop'] .bh-portrait {
-  --pc: #9fe3cf;
-}
-.bh-column[data-key='waddle'] .bh-portrait {
-  --pc: #ffb066;
-}
-.bh-column[data-key='rex'] .bh-portrait {
-  --pc: #cfe86a;
-}
-.bh-column[data-key='ginger'] .bh-portrait {
-  --pc: #7fb2ff;
-}
-.bh-column[data-key='carton'] .bh-portrait {
-  --pc: #a9c3ff;
-}
-
-.bh-panel .bh-initial {
-  font-size: calc(var(--u) * 11);
-}
-
-.bh-panel-name {
-  margin-top: calc(var(--u) * 0.6);
-  font-size: calc(var(--u) * 5);
-  font-weight: 900;
-}
-
-.bh-blurb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: calc(var(--u) * 6);
-  text-wrap: balance;
-  font-size: calc(var(--u) * 2.3);
-  font-weight: 700;
-}
-
-.bh-stats {
-  align-self: stretch;
-  display: grid;
-  gap: calc(var(--u) * 0.6);
-  margin-top: calc(var(--u) * 0.8);
-}
-
-.bh-stat {
-  display: grid;
-  grid-template-columns: calc(var(--u) * 7) repeat(5, 1fr);
-  gap: calc(var(--u) * 0.5);
-  align-items: center;
-  font-size: calc(var(--u) * 2.3);
-  text-align: left;
-}
-
-.bh-block {
-  height: calc(var(--u) * 2);
-  border: calc(var(--u) * 0.3) solid var(--ink);
-  border-radius: calc(var(--u) * 0.4);
-  transform: skewX(-14deg);
-}
-
-.bh-block[data-on] {
-  background: var(--tomato);
-}
 
 .bh-start {
   padding: calc(var(--u) * 0.6) calc(var(--u) * 5);

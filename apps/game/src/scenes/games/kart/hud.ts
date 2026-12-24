@@ -9,9 +9,10 @@
  */
 import '../brawl/hud.css';
 import './hud.css';
+import { SelectBoard } from '../brawl/board.js';
 import { el, portrait, setFlag, setHidden, setText, type Portraits } from '../brawl/hud.js';
 import { ROSTER } from '../brawl/roster.js';
-import { FIGHTER_KEYS, type SeatInfo } from '../brawl/types.js';
+import { type SeatInfo } from '../brawl/types.js';
 import {
   ITEM_KEYS,
   TICK_HZ,
@@ -195,9 +196,8 @@ export class KartHud {
 
   private readonly selectTitle: HTMLDivElement;
   private readonly startIn: HTMLDivElement;
-  private readonly driverRow: HTMLDivElement;
+  private readonly toys: SelectBoard;
   private readonly trackRow: HTMLDivElement;
-  private readonly panels = {} as Record<DriverKey, { root: HTMLDivElement; tabs: HTMLDivElement; face: (url: string | undefined) => void; signature: string }>;
   private readonly trackCards = {} as Record<TrackKey, HTMLDivElement>;
 
   private readonly viewRow: HTMLDivElement;
@@ -238,28 +238,15 @@ export class KartHud {
     const select = this.screens.select;
     this.selectTitle = el('bh-title', select);
     this.startIn = el('bh-start', select);
-    this.driverRow = el('bh-panels', select);
-    for (const key of FIGHTER_KEYS) {
-      const column = el('bh-column', this.driverRow);
-      column.dataset['key'] = key;
-      const tabs = el('bh-tabs', column);
-      const panel = el('bh-panel', column);
-      const face = portrait(panel, key);
-      el('bh-panel-name', panel, ROSTER[key].name);
-      const stats = el('bh-stats', panel);
-      const { bars } = catalog.drivers[key];
-      for (const [label, value] of [
-        ['속도', bars.speed],
-        ['가속', bars.accel],
-        ['드리프트', bars.drift],
-      ] as const) {
-        const line = el('bh-stat', stats);
-        line.setAttribute('aria-label', `${label} ${value}/5`);
-        el('bh-stat-label', line, label);
-        for (let i = 0; i < 5; i++) setFlag(el('bh-block', line), 'data-on', i < value);
-      }
-      this.panels[key] = { root: column, tabs, face, signature: '' };
-    }
+    this.toys = new SelectBoard(select, {
+      seats: 4,
+      empty: 'CPU가 탄다\n폰을 연결하면 참가',
+      label: (slot) => (slot.cpu ? 'CPU' : `P${slot.seat + 1}`),
+      bars: (key) => {
+        const { bars } = catalog.drivers[key];
+        return [['속도', bars.speed], ['가속', bars.accel], ['드리프트', bars.drift]];
+      },
+    });
     this.trackRow = el('kh-tracks', select);
     for (const key of TRACK_KEYS) {
       const spec = catalog.tracks[key];
@@ -274,7 +261,7 @@ export class KartHud {
     const help = el('bh-help', select);
     for (const [who, how] of [
       ['휴대폰', '스틱이나 핸들로 고르고 버튼으로 결정'],
-      ['키보드', '← → 고르기 · Z 결정 · X 취소'],
+      ['키보드', '방향키 고르기 · Z 결정 · X 취소'],
     ] as const) {
       const chip = el('bh-help-chip', help);
       el('bh-help-who', chip, who);
@@ -332,32 +319,11 @@ export class KartHud {
     setHidden(this.selectTitle, counting);
     setHidden(this.startIn, !counting);
     if (counting) setText(this.startIn, `곧 출발! ${Math.max(1, Math.ceil(state.startIn! / TICK_HZ))}`);
-    setHidden(this.driverRow, !picking);
+    setHidden(this.toys.root, !picking);
     setHidden(this.trackRow, picking);
     for (const key of TRACK_KEYS) setFlag(this.trackCards[key], 'data-picked', state.track === key);
 
-    for (const key of FIGHTER_KEYS) {
-      const panel = this.panels[key];
-      panel.face(portraits[key]);
-      const here = state.slots
-        .filter((slot) => slot.cursor === key)
-        .map((slot) => ({ slot, seat: seats.find((s) => s.id === slot.id) }));
-      const signature = JSON.stringify(here.map(({ slot, seat }) => [slot.seat, slot.cpu, slot.ready, seat?.name, seat?.color, seat?.present]));
-      if (signature === panel.signature) continue;
-      panel.signature = signature;
-      panel.tabs.replaceChildren();
-      // Six karts can gather on one driver; past four the rows get thinner.
-      setFlag(panel.tabs, 'data-crowded', here.length > 4);
-      for (const { slot, seat } of here) {
-        const tab = el('bh-tab', panel.tabs);
-        tab.style.setProperty('--pc', seat?.color ?? '#cccccc');
-        el('bh-tab-seat', tab, slot.cpu ? 'CPU' : `P${slot.seat + 1}`);
-        const lost = seat !== undefined && !seat.present && !slot.cpu;
-        el('bh-tab-name', tab, lost ? '연결 끊김' : slot.cpu ? '' : (seat?.name ?? ''));
-        if (slot.ready) el('bh-tab-ready', tab, '준비 완료');
-      }
-      setFlag(panel.root, 'data-picked', here.length > 0);
-    }
+    this.toys.show(state.slots, seats, portraits, state.mode === 'versus' ? 4 : 1);
   }
 
   showRace(state: RaceState, people: readonly number[], seats: readonly SeatInfo[], portraits: Portraits): void {

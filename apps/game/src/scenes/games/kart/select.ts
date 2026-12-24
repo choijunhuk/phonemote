@@ -1,14 +1,15 @@
 import { TRACK_KEYS, type DriverKey, type KartSelectState, type RaceConfig, type TrackKey } from './types.js';
-import { FIGHTER_KEYS } from '../brawl/types.js';
+import { FIGHTER_KEYS, pickStep } from '../brawl/types.js';
 
 /**
  * Before the race: everybody picks a toy (the same one twice is fine), then
  * anybody flips the track and the first person says go.
  */
 
-/** `x` is the stick's level; the buttons are edges. */
+/** `x` and `y` are the stick's level, a wheel has no `y`; the buttons are edges. */
 export interface SelectPad {
   readonly x: number;
+  readonly y?: number;
   readonly confirm: boolean;
   readonly cancel: boolean;
 }
@@ -22,23 +23,28 @@ export const START_TICKS = 60;
 const FIRST_REPEAT = 18;
 const REPEAT = 8;
 
-type Slot = KartSelectState['slots'][number] & { dir: -1 | 0 | 1; wait: number };
+type Slot = KartSelectState['slots'][number] & { dir: number; wait: number };
 
 const slotsOf = (state: KartSelectState): Slot[] => state.slots as Slot[];
 
-export function createKartSelect(mode: RaceConfig['mode'], people: readonly number[]): KartSelectState {
+/** `liked` is the toy each person was last; without it, one per seat. */
+export function createKartSelect(
+  mode: RaceConfig['mode'],
+  people: readonly number[],
+  liked?: (id: number) => DriverKey,
+): KartSelectState {
   const state: KartSelectState = { mode, slots: [], step: 'driver', track: 'desk', startIn: null };
-  for (const id of people) addPerson(state, id);
+  for (const id of people) addPerson(state, id, liked?.(id));
   return state;
 }
 
 /** A phone joining. It brings everybody back to picking drivers. */
-export function addPerson(state: KartSelectState, id: number): boolean {
+export function addPerson(state: KartSelectState, id: number, liked?: DriverKey): boolean {
   const slots = slotsOf(state);
   const room = state.mode === 'versus' ? KARTS : 1;
   if (slots.length >= room || slots.some((s) => s.id === id)) return false;
   const seat = [0, 1, 2, 3, 4, 5].find((n) => slots.every((s) => s.seat !== n)) as number;
-  const cursor = FIGHTER_KEYS[seat % FIGHTER_KEYS.length] as DriverKey;
+  const cursor = liked ?? (FIGHTER_KEYS[seat % FIGHTER_KEYS.length] as DriverKey);
   slots.push({ id, seat, cpu: false, cursor, ready: false, dir: 0, wait: 0 });
   slots.sort((a, b) => a.seat - b.seat);
   state.step = 'driver';
@@ -55,8 +61,8 @@ export function removePerson(state: KartSelectState, id: number): void {
 }
 
 /** Whether the stick asks for a move this tick: once on a flick, then repeating. */
-function flick(slot: Slot, x: number): -1 | 0 | 1 {
-  const dir = x > 0.5 ? 1 : x < -0.5 ? -1 : 0;
+function flick(slot: Slot, x: number, y: number): number {
+  const dir = pickStep(x, y);
   if (dir !== slot.dir) {
     slot.dir = dir;
     slot.wait = FIRST_REPEAT;
@@ -78,7 +84,7 @@ export function stepKartSelect(state: KartSelectState, inputs: ReadonlyMap<numbe
 
   for (const slot of slots) {
     const input = inputs.get(slot.id);
-    const dir = flick(slot, input?.x ?? 0);
+    const dir = flick(slot, input?.x ?? 0, picking ? (input?.y ?? 0) : 0);
     if (picking) {
       if (slot.ready) {
         if (input?.cancel) {

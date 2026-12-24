@@ -126,4 +126,14 @@ describe('select', () => {
       expect(slots.filter((s) => s.cpu)).toHaveLength(4 - people.length);
     }
   });
+
+  it('moves a row with up and down, and starts on the toy somebody was last', () => {
+    const state = createSelect('versus', [1], () => 'mochi');
+    expect(slot(state, 1).cursor).toBe('mochi');
+    run(state, 1, { 1: { y: -1 } });
+    expect(slot(state, 1).cursor).toBe('waddle');
+    run(state, 1, { 1: {} });
+    run(state, 1, { 1: { y: 1 } });
+    expect(slot(state, 1).cursor).toBe('mochi');
+  });
 });

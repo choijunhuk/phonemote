@@ -244,6 +244,15 @@ export type BrawlEvent =
   | { readonly kind: 'finish'; readonly winner: number | null }
   | { readonly kind: 'over' };
 
+/** The select screens lay the toys out in two rows. */
+export const ROW = FIGHTER_KEYS.length / 2;
+
+/** How many toys along a stick asks to move: one across, or a row up or down. */
+export function pickStep(x: number, y: number): number {
+  if (Math.max(Math.abs(x), Math.abs(y)) <= 0.5) return 0;
+  return Math.abs(x) >= Math.abs(y) ? Math.sign(x) : -Math.sign(y) * ROW;
+}
+
 /** The select screen, before a fight. */
 export interface SelectSlot {
   readonly id: number;

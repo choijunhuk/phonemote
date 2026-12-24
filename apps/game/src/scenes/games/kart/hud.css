@@ -621,17 +621,6 @@
 .kh .bh-winner .bh-portrait {
   height: calc(var(--u) * 34);
 }
-.kh .bh-tabs[data-crowded] {
-  gap: calc(var(--u) * 0.3);
-}
-.kh .bh-tabs[data-crowded] .bh-tab {
-  height: calc(var(--u) * 3.1);
-  font-size: calc(var(--u) * 1.8);
-}
-.kh .bh-stat {
-  grid-template-columns: calc(var(--u) * 10) repeat(5, 1fr);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .kh-slot[data-rolling] {
     animation: none;

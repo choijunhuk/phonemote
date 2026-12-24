@@ -1,6 +1,7 @@
 import {
   FIGHTER_KEYS,
   NO_INPUT,
+  pickStep,
   type BrawlConfig,
   type FighterKey,
   type PadInput,
@@ -25,8 +26,8 @@ export const START_TICKS = 60;
 const CPU_PICK_TICKS = 12;
 
 interface Slot extends SelectSlot {
-  /** Stick direction held, and ticks until it moves the cursor again. */
-  dir: -1 | 0 | 1;
+  /** The step the stick is asking for, and ticks until it moves the cursor again. */
+  dir: number;
   wait: number;
 }
 
@@ -37,9 +38,14 @@ function makeSlot(id: number, seat: number, cpu: boolean): Slot {
   return { id, seat, cpu, cursor, ready: false, dir: 0, wait: 0 };
 }
 
-export function createSelect(mode: BrawlConfig['mode'], people: readonly number[]): SelectState {
+/** `liked` is the toy each person was last; without it, one per seat. */
+export function createSelect(
+  mode: BrawlConfig['mode'],
+  people: readonly number[],
+  liked?: (id: number) => FighterKey,
+): SelectState {
   const state: SelectState = { mode, slots: [], startIn: null };
-  for (const id of people) addPerson(state, id);
+  for (const id of people) addPerson(state, id, liked?.(id));
   fillCpus(state);
   return state;
 }
@@ -61,7 +67,7 @@ function fillCpus(state: SelectState): void {
 }
 
 /** A phone joining. False when the mode has no room for it. */
-export function addPerson(state: SelectState, id: number): boolean {
+export function addPerson(state: SelectState, id: number, liked?: FighterKey): boolean {
   const slots = slotsOf(state);
   const people = slots.filter((s) => !s.cpu);
   // The other two modes always keep a seat for a CPU.
@@ -69,7 +75,7 @@ export function addPerson(state: SelectState, id: number): boolean {
   if (people.length >= room || people.some((s) => s.id === id)) return false;
   const seat = [0, 1, 2, 3].find((n) => people.every((s) => s.seat !== n)) as number;
   const slot = makeSlot(id, seat, false);
-  slot.cursor = free(state, slot.cursor, 1);
+  slot.cursor = free(state, liked ?? slot.cursor, 1);
   slots.splice(0, slots.length, ...people, slot);
   state.startIn = null;
   fillCpus(state);
@@ -100,7 +106,7 @@ function free(state: SelectState, from: FighterKey, step: 1 | -1): FighterKey {
   return from;
 }
 
-function neighbour(key: FighterKey, step: 1 | -1): FighterKey {
+function neighbour(key: FighterKey, step: number): FighterKey {
   const n = FIGHTER_KEYS.length;
   return FIGHTER_KEYS[(FIGHTER_KEYS.indexOf(key) + step + n) % n] as FighterKey;
 }
@@ -133,7 +139,7 @@ export function stepSelect(state: SelectState, inputs: ReadonlyMap<number, PadIn
     // Somebody took this one a moment ago in this same tick: the press was not for the next.
     const bumped = slot.cursor !== shown.get(slot);
     const input = inputs.get(slot.id) ?? NO_INPUT;
-    const dir = input.x > 0.5 ? 1 : input.x < -0.5 ? -1 : 0;
+    const dir = pickStep(input.x, input.y);
     let moving = false;
     if (dir !== slot.dir) {
       slot.dir = dir;
@@ -151,7 +157,7 @@ export function stepSelect(state: SelectState, inputs: ReadonlyMap<number, PadIn
       continue;
     }
     if (moving && dir !== 0) {
-      const next = free(state, neighbour(slot.cursor, dir), dir);
+      const next = free(state, neighbour(slot.cursor, dir), dir < 0 ? -1 : 1);
       if (next !== slot.cursor) {
         slot.cursor = next;
         events.push({ kind: 'move', id: slot.id });

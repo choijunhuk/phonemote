@@ -1,3 +1,4 @@
+import { avatarOf, chooseAvatar } from '../../avatars.js';
 import { session, type ControllerView, type SessionPlayer } from '../../session.js';
 import { ArcadeScene, type Pad, type Seat } from './arcade.js';
 import { BrawlAudio } from './brawl/audio.js';
@@ -91,7 +92,7 @@ export class Brawl extends ArcadeScene {
   private toSelect(): void {
     this.screen = 'select';
     this.fight = null;
-    this.choice = createSelect(this.rulesMode, session.presentPlayers.map((player) => player.id));
+    this.choice = createSelect(this.rulesMode, session.presentPlayers.map((player) => player.id), avatarOf);
     this.view?.setFight(null, []);
     this.audio?.startMusic('select');
     this.hud?.setHint(null);
@@ -110,7 +111,7 @@ export class Brawl extends ArcadeScene {
     if (this.screen === 'select' && choice) {
       const here = new Set(session.presentPlayers.map((player) => player.id));
       for (const slot of [...choice.slots]) if (!slot.cpu && !here.has(slot.id)) removePerson(choice, slot.id);
-      for (const id of here) if (!choice.slots.some((slot) => slot.id === id)) addPerson(choice, id);
+      for (const id of here) if (!choice.slots.some((slot) => slot.id === id)) addPerson(choice, id, avatarOf(id));
     }
     for (const player of session.players) if (!player.present) this.letGo(player.id);
     this.refreshSeats();
@@ -162,6 +163,8 @@ export class Brawl extends ArcadeScene {
       if (event.kind === 'ready') {
         this.audio?.selectReady();
         this.buzz(event.id, [30]);
+        const slot = choice.slots.find((other) => other.id === event.id);
+        if (slot && !slot.cpu) chooseAvatar(slot.id, slot.cursor);
       }
       if (event.kind === 'start') {
         this.startFight(entrantsOf(choice));

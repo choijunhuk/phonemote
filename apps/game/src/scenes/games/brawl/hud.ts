@@ -6,9 +6,9 @@
  * once for its cast and afterwards only patched.
  */
 import './hud.css';
+import { SelectBoard } from './board.js';
 import { ROSTER } from './roster.js';
 import {
-  FIGHTER_KEYS,
   TICK_HZ,
   type BrawlEvent,
   type BrawlState,
@@ -117,13 +117,6 @@ interface Card {
   shown: number;
 }
 
-interface Panel {
-  readonly root: HTMLDivElement;
-  readonly tabs: HTMLDivElement;
-  readonly face: (url: string | undefined) => void;
-  signature: string;
-}
-
 type Screen = 'loading' | 'select' | 'fight' | 'results';
 
 export class BrawlHud {
@@ -139,7 +132,7 @@ export class BrawlHud {
 
   private readonly selectTitle: HTMLDivElement;
   private readonly startIn: HTMLDivElement;
-  private readonly panels: Record<FighterKey, Panel>;
+  private readonly board: SelectBoard;
 
   private readonly timer: HTMLDivElement;
   private readonly cardRow: HTMLDivElement;
@@ -170,36 +163,21 @@ export class BrawlHud {
     this.selectTitle = el('bh-title', select);
     // Takes the title's place, so it covers nobody's pick.
     this.startIn = el('bh-start', select);
-    const row = el('bh-panels', select);
-    const panels = {} as Record<FighterKey, Panel>;
-    for (const key of FIGHTER_KEYS) {
-      const spec = ROSTER[key];
-      const column = el('bh-column', row);
-      column.dataset['key'] = key;
-      const tabs = el('bh-tabs', column);
-      const panel = el('bh-panel', column);
-      const face = portrait(panel, key);
-      el('bh-panel-name', panel, spec.name);
-      el('bh-blurb', panel, spec.blurb);
-      const stats = el('bh-stats', panel);
-      for (const [label, value] of [
-        ['속도', spec.bars.speed],
-        ['힘', spec.bars.power],
-        ['무게', spec.bars.weight],
-      ] as const) {
-        const line = el('bh-stat', stats);
-        line.setAttribute('aria-label', `${label} ${value}/5`);
-        el('bh-stat-label', line, label);
-        for (let i = 0; i < 5; i++) setFlag(el('bh-block', line), 'data-on', i < value);
-      }
-      panels[key] = { root: column, tabs, face, signature: '' };
-    }
-    this.panels = panels;
+    this.board = new SelectBoard(select, {
+      seats: 4,
+      empty: '빈자리\n폰을 연결하면 참가',
+      label: (slot) => playerLabel(slot.seat, slot.cpu),
+      blurb: (key) => ROSTER[key].blurb,
+      bars: (key) => {
+        const { bars } = ROSTER[key];
+        return [['속도', bars.speed], ['힘', bars.power], ['무게', bars.weight]];
+      },
+    });
     const help = el('bh-help', select);
     // Nothing tells the HUD who holds a phone and who the keyboard, so both show.
     for (const [who, how] of [
       ['휴대폰', '스틱으로 고르고 공격 버튼으로 결정'],
-      ['키보드', '← → 고르기 · Z 결정 · X 취소'],
+      ['키보드', '방향키 고르기 · Z 결정 · X 취소'],
     ] as const) {
       const chip = el('bh-help-chip', help);
       el('bh-help-who', chip, who);
@@ -250,32 +228,10 @@ export class BrawlHud {
     this.show('select');
     setText(
       this.selectTitle,
-      state.mode === 'practice' ? '연습 상대 고르기' : state.mode === 'solo' ? '혼자서 도전!' : '누가 나갈래?',
+      state.mode === 'practice' ? '연습 상대 고르기' : state.mode === 'solo' ? 'CPU와 한판!' : '누가 나갈래?',
     );
 
-    for (const key of FIGHTER_KEYS) {
-      const panel = this.panels[key];
-      panel.face(portraits[key]);
-      const here = state.slots
-        .filter((slot) => slot.cursor === key)
-        .map((slot) => ({ slot, seat: seats.find((s) => s.id === slot.id) }));
-      const signature = JSON.stringify(
-        here.map(({ slot, seat }) => [slot.seat, slot.cpu, slot.ready, seat?.name, seat?.color, seat?.present]),
-      );
-      if (signature === panel.signature) continue;
-      panel.signature = signature;
-      panel.tabs.replaceChildren();
-      for (const { slot, seat } of here) {
-        const tab = el('bh-tab', panel.tabs);
-        tab.style.setProperty('--pc', seat?.color ?? '#cccccc');
-        setFlag(tab, 'data-ready', slot.ready);
-        el('bh-tab-seat', tab, playerLabel(slot.seat, slot.cpu));
-        const lost = seat !== undefined && !seat.present && !slot.cpu;
-        el('bh-tab-name', tab, lost ? '연결 끊김' : slot.cpu ? '' : (seat?.name ?? ''));
-        if (slot.ready) el('bh-tab-ready', tab, '준비 완료');
-      }
-      setFlag(panel.root, 'data-picked', here.length > 0);
-    }
+    this.board.show(state.slots, seats, portraits, state.mode === 'practice' ? state.slots.length : 4);
 
     const counting = state.startIn !== null;
     setHidden(this.startIn, !counting);

@@ -1,18 +1,20 @@
 import {
   ACESFilmicToneMapping,
+  Box3,
   Color,
   DirectionalLight,
   HemisphereLight,
   Mesh,
   MeshLambertMaterial,
   MeshStandardMaterial,
+  type Object3D,
   PCFShadowMap,
   PerspectiveCamera,
   Scene,
   ShaderMaterial,
-  WebGLRenderer,
-  type Object3D,
   type Texture,
+  Vector3,
+  WebGLRenderer,
 } from 'three';
 import { FIGHTER_KEYS, type FighterKey } from '../types.js';
 import { stancePose } from './poses.js';
@@ -166,8 +168,14 @@ export function photographToys(
     const toy = new Toy(models, fighter, 1.7, '#ffffff');
     toy.pose(stancePose(fighter), { rate: 1e6, dt: 1, yaw: -52, stand: true, squash: 1 });
     scene.add(toy.root);
-    camera.position.set(0.1, 1.3, 3.75);
-    camera.lookAt(0.05, 1.08, 0);
+    // Framed by its own outline: ten bodies from a cat with a tail to a carton.
+    toy.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(toy.root, true);
+    const middle = box.getCenter(new Vector3());
+    const size = box.getSize(new Vector3());
+    const away = (Math.max(size.x, size.y) * 0.54) / Math.tan((camera.fov * Math.PI) / 360) + size.z / 2;
+    camera.position.set(middle.x, middle.y + 0.2, middle.z + away);
+    camera.lookAt(middle);
     renderer.render(scene, camera);
     taken[fighter] = renderer.domElement.toDataURL('image/png');
     toy.dispose();
