@@ -40,7 +40,7 @@ const GAUGE_PER_TICK = 0.0055;
 const MAX_BOOSTERS = 2;
 
 const GRAVITY = 25;
-const KART_RADIUS = 0.9;
+const KART_RADIUS = 1.1;
 const WALL_MARGIN = 0.7;
 const BRAKE = 30;
 const REVERSE = 7;
