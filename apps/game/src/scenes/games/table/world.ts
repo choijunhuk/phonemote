@@ -123,6 +123,16 @@ export class ToyWorld {
     this.ready = true;
   }
 
+  /** Fetch one more toy, for somebody who came later or changed their mind. */
+  async fetch(key: FighterKey): Promise<void> {
+    if (this.models[key]) return;
+    const more = await loadToys(undefined, [key]);
+    if (this.disposed) return;
+    this.models = { ...this.models, ...more };
+    Object.assign(this.portraits, photographToys(this.renderer, more, this.environment, [key]));
+    this.resize();
+  }
+
   /** The wooden desk, `size` metres across with its top at `y`. */
   desk(y = 0, size = 260): Mesh {
     const wood = woodTexture(this.look);

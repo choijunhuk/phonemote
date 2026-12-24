@@ -159,7 +159,7 @@ export abstract class ToyScene extends LayerScene {
   }
 }
 
-function readMuted(): boolean {
+export function readMuted(): boolean {
   try {
     return localStorage.getItem(MUTE_KEY) === '1';
   } catch {
@@ -167,7 +167,7 @@ function readMuted(): boolean {
   }
 }
 
-function writeMuted(muted: boolean): void {
+export function writeMuted(muted: boolean): void {
   try {
     localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
   } catch {

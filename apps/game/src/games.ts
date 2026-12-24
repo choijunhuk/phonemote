@@ -41,6 +41,8 @@ export interface GameDefinition {
   /** Must equal the scene's own key. A test enforces that. */
   readonly key: string;
   readonly title: string;
+  /** What the menu calls it. */
+  readonly name: string;
   readonly blurb: string;
   readonly category: GameCategory;
   /**
@@ -122,6 +124,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'brawl',
     title: 'Desk Brawl',
+    name: '데스크 브롤',
     blurb: '폰 위에서 싸우는 장난감 난투',
     category: 'party',
     calibration: false,
@@ -155,6 +158,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'kart',
     title: 'Desk Kart',
+    name: '데스크 카트',
     blurb: '책상 위 서킷, 드리프트와 아이템',
     category: 'party',
     calibration: false,
@@ -188,6 +192,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'statue-race',
     title: 'Statue Race',
+    name: '무궁화 레이스',
     blurb: '움직일 땐 마구, 멈출 땐 완전히',
     category: 'party',
     calibration: false,
@@ -221,6 +226,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'together-table',
     title: 'Together Table',
+    name: '투게더 테이블',
     blurb: '다 같이 한 상을 기울여 공을 굴린다',
     category: 'party',
     calibration: false,
@@ -262,6 +268,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'archery',
     title: 'Archery',
+    name: '양궁',
     blurb: '당기고, 버티고, 흔들리기 전에 놓는다',
     category: 'sports',
     calibration: false,
@@ -295,6 +302,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'ski',
     title: 'Alpine Ski',
+    name: '알파인 스키',
     blurb: '좌우로 기울여 카빙한다',
     category: 'sports',
     calibration: false,
@@ -328,6 +336,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'bowling',
     title: 'Bowling',
+    name: '볼링',
     blurb: '퍼 올리듯 휘둘러 공을 굴린다',
     category: 'sports',
     calibration: false,
@@ -361,6 +370,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'golf',
     title: 'Golf',
+    name: '골프',
     blurb: '크게 휘둘러 치고, 살살 퍼팅한다',
     category: 'sports',
     calibration: false,
@@ -394,6 +404,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'freeze-frame',
     title: 'Freeze Frame',
+    name: '프리즈 프레임',
     blurb: '화면이 부르는 자세로 버티기',
     category: 'party',
     calibration: false,
@@ -427,6 +438,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'tennis',
     title: 'Tennis',
+    name: '테니스',
     blurb: '공이 라켓 근처에 왔을 때 휘두르기',
     category: 'sports',
     calibration: false,
@@ -455,6 +467,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'pointer-test',
     title: 'Pointer Test',
+    name: '포인터 연습',
     blurb: '기울기와 포인터를 눈으로 확인',
     category: 'tool',
     calibration: true,

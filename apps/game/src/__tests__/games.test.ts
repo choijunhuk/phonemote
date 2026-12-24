@@ -27,6 +27,7 @@ describe('the game registry', () => {
   it('describes every game for the menu', () => {
     for (const game of GAMES) {
       expect(game.title.length).toBeGreaterThan(0);
+      expect(game.name.length).toBeGreaterThan(0);
       expect(game.blurb.length).toBeGreaterThan(0);
       expect(playersLabel(game)).toMatch(/명/);
     }
