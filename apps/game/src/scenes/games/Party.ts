@@ -287,7 +287,7 @@ export class Party extends ArcadeScene {
       this.returnToLobbyAfter(30);
       return;
     }
-    this.hud?.hint(state.mode === 'practice' && state.phase === 'play' ? '연습 중 · 그만하려면 HOME' : null);
+    this.hud?.hint(null);
     const known = new Set(session.players.map((player) => player.id));
     for (const runner of people) {
       if (known.has(runner.id) || this.gone.has(runner.id)) continue;
@@ -428,7 +428,8 @@ export class Party extends ArcadeScene {
     this.hud?.hint(null);
     this.hud?.showCards([], {});
     this.audio?.music('results');
-    this.view?.showPodium(this.order(state).map((runner) => runner.id));
+    const order = this.order(state);
+    this.view?.showPodium(order.map((runner) => runner.id), order.map((runner) => runner.place));
   }
 
   /** The rules settle ties when they hand out the final places. */
@@ -491,7 +492,7 @@ export class Party extends ArcadeScene {
     const rounds = state.order.length;
     const practice = state.mode === 'practice';
     const last = !practice && state.round === rounds - 1;
-    const round = practice ? '연습' : `${state.round + 1}/${rounds} 라운드`;
+    const round = practice ? '연습 (HOME으로 끝)' : `${state.round + 1}/${rounds} 라운드`;
     const counted = state.phase === 'play' ? ` · 남은 ${Math.ceil(state.left / TICK_HZ)}초` : '';
     if (state.phase === 'intro') {
       hud.banner(null);

@@ -77,7 +77,7 @@ export class PartyView {
   private readonly actors = new Map<string, Actor>();
   private floor: Floor | null = null;
   private shown: object | null = null;
-  private readonly coins = new Coins();
+  private readonly coins: Coins;
   private readonly bombs: Array<{ group: Group; fuse: Mesh[]; body: MeshStandardMaterial; ring: Mesh }> = [];
   private podium: Group | null = null;
   private mode: 'select' | 'play' | 'podium' = 'select';
@@ -87,6 +87,7 @@ export class PartyView {
 
   constructor(host: HTMLElement) {
     this.world = new ToyWorld(host, LOOKS.day);
+    this.coins = new Coins(this.world.low);
   }
 
   get portraits(): ToyWorld['portraits'] {
@@ -456,16 +457,16 @@ export class PartyView {
   // ---- podium -----------------------------------------------------------------
 
   /** Three stacks of books for the best three, everybody else round them. */
-  showPodium(order: readonly number[]): void {
+  showPodium(order: readonly number[], places: readonly number[]): void {
     this.mode = 'podium';
     this.since = 0;
     this.shown = null;
     this.clearStage();
     this.setFloor(plainFloor());
     const steps = [
-      { x: 0, height: 2.6, color: '#ffc61a', number: '1' },
-      { x: -2.9, height: 1.8, color: '#cfd8e3', number: '2' },
-      { x: 2.9, height: 1.2, color: '#e08a4a', number: '3' },
+      { x: 0, height: 2.6, color: '#ffc61a' },
+      { x: -2.9, height: 1.8, color: '#cfd8e3' },
+      { x: 2.9, height: 1.2, color: '#e08a4a' },
     ];
     const podium = new Group();
     steps.forEach((step, i) => {
@@ -477,7 +478,8 @@ export class PartyView {
         g.font = "900 100px 'Apple SD Gothic Neo', sans-serif";
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        g.fillText(step.number, 64, 70);
+        // A shared place is written as what it is.
+        g.fillText(String(places[i]), 64, 70);
       });
       const number = new Mesh(new RoundedBoxGeometry(1, 1, 0.04, 1, 0.01), new MeshBasicMaterial({ map, transparent: true }));
       number.position.set(step.x, step.height / 2, 1.23);
@@ -506,7 +508,7 @@ export class PartyView {
       body.actor.yaw = -90 + x * 4;
       body.actor.pose = null;
       body.actor.air = false;
-      body.actor.act = i === 0 ? 'cheer' : 'clap';
+      body.actor.act = places[i] === 1 ? 'cheer' : 'clap';
       body.actor.snap();
     });
   }
@@ -564,11 +566,11 @@ export class PartyView {
     const pull = 1 - reach / TRAY;
     x *= pull;
     z *= pull;
-    const distance = 9.5 + reach * 2.3;
+    const distance = 10.5 + reach * 2.4;
     const turn = state.phase === 'intro' ? Math.sin(Math.min(1, this.since / 3) * Math.PI) * 0.42 : 0;
     const flat = Math.cos(PITCH) * distance;
-    // The cards take the bottom of the screen: aim a little in front.
-    const back = 0.5 + reach * 0.1;
+    // The cards take the bottom of the screen: the floor has to sit above them.
+    const back = 1 + reach * 0.21;
     // The table of points takes the right: the winner stands left of it.
     if (state.phase === 'scored' && state.mode !== 'practice') x += distance * 0.24;
     this.world.aim([x + Math.sin(turn) * flat, Math.sin(PITCH) * distance, z + back + Math.cos(turn) * flat], [x, 0, z + back], 2.6, dt, FOV);

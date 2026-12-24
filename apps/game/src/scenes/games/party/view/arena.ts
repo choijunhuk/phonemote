@@ -522,13 +522,39 @@ export class Coins {
   private readonly euler = new Euler();
   private readonly size = new Vector3();
 
-  constructor() {
+  /** `low`: software draws these, and the world's cheaper swap skips a coin's three materials. */
+  constructor(low: boolean) {
     const face = (color: string, radius: number): InstancedMesh => {
-      const geometry = new CylinderGeometry(radius, radius, 0.14, 24);
-      const material = new MeshStandardMaterial({ color, roughness: 0.18, metalness: 0.85, emissive: color, emissiveIntensity: 0.22 });
-      return new InstancedMesh(geometry, material, MAX_COINS);
+      // A rim and a star on each side, so that it reads as a coin and not a pill.
+      const map = paint(128, 128, (g) => {
+        g.fillStyle = color;
+        g.fillRect(0, 0, 128, 128);
+        g.strokeStyle = '#24140f';
+        g.lineWidth = 9;
+        g.beginPath();
+        g.arc(64, 64, 58, 0, Math.PI * 2);
+        g.stroke();
+        g.fillStyle = '#ffffff';
+        g.lineWidth = 5;
+        g.beginPath();
+        for (let k = 0; k < 10; k++) {
+          const r = k % 2 ? 17 : 38;
+          const a = (k * Math.PI) / 5;
+          g.lineTo(64 + Math.sin(a) * r, 64 - Math.cos(a) * r);
+        }
+        g.closePath();
+        g.fill();
+        g.stroke();
+      });
+      const caps = low
+        ? new MeshBasicMaterial({ map })
+        : new MeshStandardMaterial({ map, roughness: 0.25, metalness: 0.3, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.25 });
+      const edge = low
+        ? new MeshBasicMaterial({ color })
+        : new MeshStandardMaterial({ color, roughness: 0.2, metalness: 0.6, emissive: color, emissiveIntensity: 0.2 });
+      return new InstancedMesh(new CylinderGeometry(radius, radius, 0.16, 24), [edge, caps, caps], MAX_COINS);
     };
-    this.meshes = [face('#e8eef5', 0.38), face('#ffc61a', 0.6)];
+    this.meshes = [face('#b9d4f2', 0.46), face('#ffc61a', 0.7)];
     this.shadows = new InstancedMesh(
       new CircleGeometry(0.5, 20),
       new MeshBasicMaterial({ color: '#10301f', transparent: true, opacity: 0.45, depthWrite: false }),
@@ -558,7 +584,8 @@ export class Coins {
       // Blinks before it goes.
       if (n >= MAX_COINS || (coin.left < 90 && Math.floor(coin.left / 8) % 2 === 0)) continue;
       const y = Math.max(0.45, coin.y + coin.vy * (alpha - 1) / 60);
-      this.euler.set(Math.PI / 2 - 0.45, time * 4 + coin.id, 0, 'YXZ');
+      // Tipped to the camera, rocking: the face is always in view.
+      this.euler.set(0.75, Math.sin(time * 4 + coin.id) * 0.7, 0, 'YXZ');
       this.matrix.compose(this.spot.set(coin.x, y + (coin.vy === 0 ? Math.sin(time * 5 + coin.id) * 0.08 + 0.1 : 0), coin.z), this.quat.setFromEuler(this.euler), this.size.set(1, 1, 1));
       mesh.setMatrixAt(n, this.matrix);
       counts[kind] = n + 1;
