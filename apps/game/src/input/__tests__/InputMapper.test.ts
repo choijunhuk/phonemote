@@ -23,6 +23,8 @@ function raw(overrides: Partial<SensorFrame> = {}): SensorFrame {
     buttons: 0,
     screenOrientation: 1,
     version: SENSOR_FRAME_VERSION,
+    stickX: 0,
+    stickY: 0,
     motionSeq,
     flags: SENSOR_FLAG.LINEAR_ACCEL | SENSOR_FLAG.ROTATION_RATE | SENSOR_FLAG.ORIENTATION,
     ...overrides,

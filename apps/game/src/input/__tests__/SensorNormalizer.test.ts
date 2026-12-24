@@ -23,6 +23,8 @@ function frameWith(overrides: Partial<SensorFrame> = {}): SensorFrame {
     buttons: 0,
     screenOrientation: 1,
     version: SENSOR_FRAME_VERSION,
+    stickX: 0,
+    stickY: 0,
     motionSeq: 0,
     flags: SENSOR_FLAG.LINEAR_ACCEL | SENSOR_FLAG.ROTATION_RATE | SENSOR_FLAG.ORIENTATION,
     ...overrides,
@@ -213,6 +215,8 @@ describe('the step used for integrating rotation', () => {
       buttons: 0,
       screenOrientation: 0,
       version: SENSOR_FRAME_VERSION,
+      stickX: 0,
+      stickY: 0,
       motionSeq: 0,
       flags: 0,
     };

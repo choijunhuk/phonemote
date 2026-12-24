@@ -92,6 +92,8 @@ const frames = step.samples.map((sample, index) => {
     screenOrientation: ((raw['screenOrientation'] ?? 0) % 4) as 0 | 1 | 2 | 3,
     version: SENSOR_FRAME_VERSION,
     motionSeq: index,
+    stickX: 0,
+    stickY: 0,
     flags: raw['flags'] ?? SENSOR_FLAG.LINEAR_ACCEL | SENSOR_FLAG.ROTATION_RATE,
   };
   return encodeSensor(frame);
