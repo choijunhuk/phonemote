@@ -220,7 +220,7 @@ function main(): void {
         }
         const joined = room.addController(connection, message.name, message.clientId);
         if (!joined.ok) {
-          fail(joined.code, 'That room already has four controllers.');
+          fail(joined.code, 'That room is full.');
           return;
         }
         console.log(`[relay] room ${room.code}: player ${joined.player.id} joined`);

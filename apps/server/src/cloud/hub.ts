@@ -20,8 +20,8 @@ export interface Peer {
 
 const MAX_ADDRESS = 96;
 const MAX_TOKEN = 96;
-/** A room seats four; the rest is headroom for phones mid-reconnect. */
-export const MAX_TUNNELS_PER_ROOM = 8;
+/** A room seats ten; the rest is headroom for phones mid-reconnect. */
+export const MAX_TUNNELS_PER_ROOM = 16;
 
 function validId(value: string | null): value is string {
   return value !== null && value.length > 0 && value.length <= MAX_ADDRESS && /^[\w-]+$/.test(value);

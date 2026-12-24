@@ -246,7 +246,7 @@ export class PeerHost implements GameLink {
             JSON.stringify({
               type: 'error',
               code: joined.code,
-              message: 'That room already has four controllers.',
+              message: 'That room is full.',
             } satisfies ServerMsg),
           );
           end();

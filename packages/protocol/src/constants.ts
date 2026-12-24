@@ -18,10 +18,13 @@ export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 4;
 
 /** One game socket and at most this many controllers per room. */
-export const MAX_PLAYERS = 4;
+export const MAX_PLAYERS = 10;
 
 /** Slot order is fixed: player 1 gets the first colour (ARCHITECTURE.md 6.1). */
-export const PLAYER_COLORS = ['#FF4757', '#3742FA', '#2ED573', '#FFA502'] as const;
+export const PLAYER_COLORS = [
+  '#FF4757', '#3742FA', '#2ED573', '#FFA502', '#A55EEA',
+  '#18DCFF', '#FF8AD4', '#FFEB3B', '#F1F3F8', '#9C6B4A',
+] as const;
 
 /** Button bitmask sent in sensor frame field 12. */
 export const BUTTON = {
