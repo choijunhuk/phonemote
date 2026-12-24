@@ -39,6 +39,11 @@ export abstract class LayerScene extends BaseGameScene {
   protected onRoster(): void {}
   protected onLoaded(): void {}
 
+  /** Loaded, and on. What the browser tests wait for. */
+  get playing(): boolean {
+    return this.loaded && this.layer !== null;
+  }
+
   protected build(): void {
     this.run += 1;
     this.lastTime = null;

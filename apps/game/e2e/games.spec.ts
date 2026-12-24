@@ -23,15 +23,10 @@ const EARLY_SECONDS = 5;
 const TOTAL_SECONDS = 30;
 /**
  * Draw one frame in this many. Headless Chromium renders WebGL in software, and
- * drawing all 1800 frames took longer than the whole test may. Ten drawn frames
- * a second still runs every scene's render code all the way through.
+ * a frame of three.js costs it a tenth of a second and more, most of all with
+ * the screen split. Two a second still draws every phase of a game.
  */
-const RENDER_EVERY = 6;
-/**
- * The three.js games cost software several times as much a frame, most of all
- * with the screen split. Two a second still draws every phase of a match.
- */
-const RENDER_ARCADE_EVERY = 30;
+const RENDER_EVERY = 30;
 const SCREENS = 'dist/e2e-screens';
 
 /** Swing, A, lean left, lean right, trigger — for each keyboard stand-in. */
@@ -56,6 +51,8 @@ interface Handle {
       getScene(key: string): {
         scene: { start(key: string, data: object): void };
         debugState?(): unknown;
+        /** A game that has loaded (LayerScene). */
+        readonly playing?: boolean;
       };
     };
   };
@@ -171,7 +168,7 @@ async function play(
     {
       frames: Math.round(seconds * 60),
       frameMs: FRAME_MS,
-      renderEvery: ARCADE.includes(gameKey) ? RENDER_ARCADE_EVERY : RENDER_EVERY,
+      renderEvery: RENDER_EVERY,
       key: gameKey,
       keys: PLAYER_KEYS.slice(0, players),
     },
@@ -261,14 +258,28 @@ test('a recorded phone trace replays from beside the page', async ({ page }) => 
   expect(problems).toEqual([]);
 });
 
-/** The three.js games load over the network, in real time whatever the stepped clock says. */
-const ARCADE: readonly string[] = ['brawl', 'kart'];
+/** Games that start by letting everybody choose a toy. */
+const SELECTS: readonly string[] = ['brawl', 'kart', 'party'];
 
-function arcadeScreen(page: Page, key: string): Promise<unknown> {
+function screenOf(page: Page, key: string): Promise<unknown> {
   return page.evaluate((wanted) => {
     const scene = (window as TestWindow).phonemote?.game.scene.getScene(wanted);
     return (scene?.debugState?.() as { screen?: string } | undefined)?.screen;
   }, key);
+}
+
+/** The 3D loads over the network, in real time whatever the stepped clock says. */
+async function waitUntilLoaded(page: Page, key: string, players: number): Promise<void> {
+  // Past the scene change, and past the aiming screen where there is one.
+  const active = (): Promise<boolean> =>
+    page.evaluate((wanted) => (window as TestWindow).phonemote?.game.scene.isActive(wanted) ?? false, key);
+  for (let waited = 0; waited < 12 && !(await active()); waited += 0.5) await play(page, waited === 0 ? 0.1 : 0.5, key, players);
+  await expect
+    .poll(() => page.evaluate((wanted) => (window as TestWindow).phonemote?.game.scene.getScene(wanted).playing, key), {
+      message: `${key} never finished loading`,
+      timeout: 60_000,
+    })
+    .toBe(true);
 }
 
 test('a race keeps its speed on a machine that manages ten frames a second', async ({ page }) => {
@@ -284,8 +295,8 @@ test('a race keeps its speed on a machine that manages ten frames a second', asy
     handle.game.scene.getScene('lobby').scene.start('kart', { mode: 'practice' });
     w.e2e = { now: performance.now(), frame: 0, reached: false, left: false };
   });
-  await play(page, 0.1, 'kart', 1);
-  await expect.poll(() => arcadeScreen(page, 'kart'), { timeout: 60_000 }).toBe('select');
+  await waitUntilLoaded(page, 'kart', 1);
+  expect(await screenOf(page, 'kart')).toBe('select');
   await play(page, 10, 'kart', 1);
   const ticks = await page.evaluate(() => {
     const w = window as TestWindow;
@@ -334,11 +345,7 @@ for (const game of GAMES) {
         { key: game.key, modeKey: mode.key, calibration: game.calibration, input: mode.input },
       );
 
-      const arcade = ARCADE.includes(game.key);
-      if (arcade) {
-        await play(page, 0.1, game.key, mode.minPlayers);
-        await expect.poll(() => arcadeScreen(page, game.key), { timeout: 60_000 }).toBe('select');
-      }
+      await waitUntilLoaded(page, game.key, mode.minPlayers);
       await play(page, EARLY_SECONDS, game.key, mode.minPlayers);
       await page.screenshot({ path: `${SCREENS}/${game.key}-${mode.key}-early.png` });
       const result = await play(page, TOTAL_SECONDS - EARLY_SECONDS, game.key, mode.minPlayers);
@@ -346,10 +353,8 @@ for (const game of GAMES) {
 
       expect(result.error).toBeNull();
       expect(result.reached, 'the game scene never became active').toBe(true);
-      if (arcade) {
-        expect(['fight', 'race', 'results'], 'the players never got past the select screen').toContain(
-          await arcadeScreen(page, game.key),
-        );
+      if (SELECTS.includes(game.key)) {
+        expect(await screenOf(page, game.key), 'the players never got past the select screen').not.toBe('select');
       }
       expect(problems).toEqual([]);
     });
