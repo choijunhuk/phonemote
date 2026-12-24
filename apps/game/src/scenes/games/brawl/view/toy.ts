@@ -12,26 +12,17 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import anchorUrl from '../models/anchor.glb?url';
-import boltUrl from '../models/bolt.glb?url';
-import mochiUrl from '../models/mochi.glb?url';
-import pepperUrl from '../models/pepper.glb?url';
 import { FIGHTER_KEYS, type FighterKey } from '../types.js';
 import { AT, type Pose } from './poses.js';
 import { Rig } from './rig.js';
 
-/** The four generated toys, shared by the brawl and the kart race. */
+/** The generated toys, shared by every 3D game. */
 
-const URLS: Readonly<Record<FighterKey, string>> = {
-  bolt: boltUrl,
-  mochi: mochiUrl,
-  pepper: pepperUrl,
-  anchor: anchorUrl,
-};
+const URLS = import.meta.glob<string>('../models/*.glb', { query: '?url', import: 'default', eager: true });
 
 export type ToyModels = Readonly<Record<FighterKey, Object3D>>;
 
-/** Fetched once per page; both games and every rematch reuse them. */
+/** Fetched once per page; every game and every rematch reuse them. */
 let loading: Promise<ToyModels> | null = null;
 
 export function loadToys(onProgress: (done: number) => void = () => {}): Promise<ToyModels> {
@@ -40,17 +31,12 @@ export function loadToys(onProgress: (done: number) => void = () => {}): Promise
     loader.setMeshoptDecoder(MeshoptDecoder);
     let done = 0;
     const fetchToy = async (key: FighterKey): Promise<Object3D> => {
-      const { scene } = await loader.loadAsync(URLS[key]);
+      const { scene } = await loader.loadAsync(URLS[`../models/${key}.glb`] ?? key);
       onProgress(++done / FIGHTER_KEYS.length);
       return scene;
     };
-    const [bolt, mochi, pepper, anchor] = await Promise.all([
-      fetchToy('bolt'),
-      fetchToy('mochi'),
-      fetchToy('pepper'),
-      fetchToy('anchor'),
-    ]);
-    return { bolt, mochi, pepper, anchor };
+    const toys = await Promise.all(FIGHTER_KEYS.map(async (key) => [key, await fetchToy(key)] as const));
+    return Object.fromEntries(toys) as Record<FighterKey, Object3D>;
   })();
   // A failed download must not be remembered: the next try has to be a new one.
   loading.catch(() => {

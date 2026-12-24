@@ -53,6 +53,9 @@ const ITEM_NAMES: Readonly<Record<ItemKey, string>> = {
 
 type Screen = 'loading' | 'select' | 'race' | 'results';
 
+/** One each, and a screen divides into four. Whoever joins later watches. */
+const WINDOWS = 4;
+
 export class Kart extends ArcadeScene {
   private screen: Screen = 'loading';
   private view: RaceView | null = null;
@@ -109,7 +112,7 @@ export class Kart extends ArcadeScene {
     this.screen = 'select';
     this.race = null;
     this.people = [];
-    this.choice = createKartSelect(this.rulesMode, session.presentPlayers.map((player) => player.id));
+    this.choice = createKartSelect(this.rulesMode, session.presentPlayers.slice(0, WINDOWS).map((player) => player.id));
     this.view?.setRace(null, [], []);
     this.audio?.startMusic('select');
     this.hud?.setHint(null);
@@ -125,7 +128,9 @@ export class Kart extends ArcadeScene {
     if (this.screen === 'select' && choice) {
       const here = new Set(session.presentPlayers.map((player) => player.id));
       for (const slot of [...choice.slots]) if (!here.has(slot.id)) removePerson(choice, slot.id);
-      for (const id of here) if (!choice.slots.some((slot) => slot.id === id)) addPerson(choice, id);
+      for (const id of here) {
+        if (choice.slots.length < WINDOWS && !choice.slots.some((slot) => slot.id === id)) addPerson(choice, id);
+      }
     }
     for (const player of session.players) if (!player.present) this.letGo(player.id);
     this.refreshSeats();

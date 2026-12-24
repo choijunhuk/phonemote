@@ -84,6 +84,71 @@ function bodyOf(key: DriverKey, color: string): { body: BufferGeometry; glow: Bu
       glow.add(new SphereGeometry(0.1, 10, 8), '#fff3b0', [1.18, 0.62, side * 0.4]);
     }
     pile.add(new RoundedBoxGeometry(0.46, 0.09, 1.72, 2, 0.04), '#3fbf6a', [-1.3, 1.4, 0], [0, 0, -0.16]);
+  } else if (key === 'prickle') {
+    // A flowerpot, and the horns off a longhorn.
+    pile.add(new CylinderGeometry(0.78, 0.56, 0.62, 24), color, [0.72, 0.6, 0], [0, 0, 0], [1.12, 1, 0.84]);
+    pile.add(new CylinderGeometry(0.88, 0.88, 0.17, 24), '#c96f3f', [0.72, 0.9, 0], [0, 0, 0], [1.12, 1, 0.84]);
+    pile.add(new RoundedBoxGeometry(1.7, 0.26, 0.3, 2, 0.1), '#c96f3f', [-0.1, 0.5, 0.74]);
+    pile.add(new RoundedBoxGeometry(1.7, 0.26, 0.3, 2, 0.1), '#c96f3f', [-0.1, 0.5, -0.74]);
+    for (const side of [-1, 1]) {
+      pile.add(new CylinderGeometry(0.09, 0.12, 0.5, 10), '#fff6ea', [1.52, 0.72, side * 0.42], [side * 1.25, 0, 0]);
+      pile.add(new ConeGeometry(0.09, 0.44, 10), '#fff6ea', [1.52, 0.94, side * 0.7], [side * 0.35, 0, 0]);
+      glow.add(new SphereGeometry(0.11, 12, 10), '#fff3b0', [1.55, 0.58, side * 0.3]);
+    }
+  } else if (key === 'scoop') {
+    // A waffle boat with cream piped round the edge and a cherry on the nose.
+    pile.add(new RoundedBoxGeometry(2.3, 0.46, 1.32, 4, 0.2), '#e0a04a', [0.42, 0.56, 0]);
+    for (const x of [-0.3, 0.2, 0.7, 1.2]) pile.add(new BoxGeometry(0.05, 0.47, 1.34), '#b97830', [x, 0.56, 0], [0, 0, 0.35]);
+    for (let i = 0; i < 9; i++) {
+      const t = (i / 8) * Math.PI - Math.PI / 2;
+      pile.add(new SphereGeometry(0.2, 12, 8), color, [0.95 + Math.cos(t) * 0.55, 0.84, Math.sin(t) * 0.62], [0, 0, 0], [1, 0.8, 1]);
+    }
+    pile.add(new SphereGeometry(0.2, 14, 10), '#e8263c', [1.52, 1.06, 0]);
+    for (const side of [-1, 1]) glow.add(new SphereGeometry(0.11, 12, 10), '#fff3b0', [1.6, 0.6, side * 0.38]);
+  } else if (key === 'waddle') {
+    // A frying pan: the handle sticks out behind, and breakfast rides in front.
+    pile.add(new CylinderGeometry(1, 0.84, 0.4, 28), '#3a3d4a', [0.42, 0.56, 0], [0, 0, 0], [1.2, 1, 0.82]);
+    pile.add(new TorusGeometry(1, 0.07, 8, 30), color, [0.42, 0.76, 0], [Math.PI / 2, 0, 0], [1.2, 0.82, 1]);
+    pile.add(new RoundedBoxGeometry(0.95, 0.16, 0.26, 2, 0.07), color, [-1.62, 0.92, 0], [0, 0, -0.28]);
+    pile.add(new CylinderGeometry(0.44, 0.48, 0.07, 20), '#fffaf0', [1.1, 0.8, 0], [0, 0, 0], [1, 1, 1.15]);
+    pile.add(new SphereGeometry(0.19, 14, 10), '#ffb52e', [1.1, 0.84, 0], [0, 0, 0], [1, 0.7, 1]);
+    for (const side of [-1, 1]) glow.add(new SphereGeometry(0.12, 12, 10), '#fff3b0', [1.52, 0.6, side * 0.36]);
+  } else if (key === 'rex') {
+    // An amplifier on wheels with a spine of its own.
+    pile.add(new RoundedBoxGeometry(1.3, 0.62, 1.24, 3, 0.14), color, [0.9, 0.64, 0]);
+    for (const side of [-1, 1]) {
+      pile.add(new CylinderGeometry(0.25, 0.25, 0.08, 18), DARK, [1.56, 0.62, side * 0.31], [0, 0, Math.PI / 2]);
+      glow.add(new CylinderGeometry(0.11, 0.13, 0.1, 14), '#fff3b0', [1.6, 0.62, side * 0.31], [0, 0, Math.PI / 2]);
+      pile.add(new RoundedBoxGeometry(1.2, 0.36, 0.3, 2, 0.1), color, [-0.1, 0.52, side * 0.74]);
+    }
+    for (const [x, size] of [[0.5, 0.2], [0.86, 0.26], [1.22, 0.2]] as const) {
+      pile.add(new ConeGeometry(size * 0.72, size * 1.7, 10), '#d3e84a', [x, 0.94 + size * 0.8, 0], [0, 0, -0.15]);
+    }
+  } else if (key === 'ginger') {
+    // A pirate ship, small sail well forward where it hides nobody.
+    pile.add(new RoundedBoxGeometry(2.1, 0.5, 1.2, 4, 0.2), '#8f5a33', [0.36, 0.56, 0]);
+    pile.add(new ConeGeometry(0.62, 0.8, 4, 1), '#8f5a33', [1.68, 0.62, 0], [0, 0, -Math.PI / 2], [0.55, 1, 0.98]);
+    for (const side of [-1, 1]) {
+      pile.add(new RoundedBoxGeometry(2.3, 0.14, 0.12, 2, 0.05), color, [0.3, 0.84, side * 0.6]);
+      for (const x of [0.1, 0.62]) pile.add(new CylinderGeometry(0.09, 0.11, 0.3, 10), DARK, [x, 0.6, side * 0.7], [Math.PI / 2, 0, 0]);
+      glow.add(new SphereGeometry(0.11, 12, 10), '#ffe08a', [1.42, 0.92, side * 0.34]);
+    }
+    pile.add(new CylinderGeometry(0.04, 0.05, 0.86, 8), '#6b4022', [1.3, 1.16, 0]);
+    pile.add(new RoundedBoxGeometry(0.05, 0.42, 0.72, 2, 0.02), '#fff6ea', [1.34, 1.32, 0]);
+    pile.add(new BoxGeometry(0.06, 0.12, 0.72), color, [1.345, 1.3, 0]);
+  } else if (key === 'carton') {
+    // A small castle: battlements on the bonnet and a shield on the nose.
+    pile.add(new RoundedBoxGeometry(1.3, 0.56, 1.22, 2, 0.08), '#dfe6f0', [0.86, 0.62, 0]);
+    for (const x of [0.36, 0.86, 1.36]) {
+      for (const side of [-1, 1]) pile.add(new BoxGeometry(0.26, 0.2, 0.2), '#dfe6f0', [x, 0.98, side * 0.5]);
+    }
+    pile.add(new RoundedBoxGeometry(1.34, 0.16, 1.26, 2, 0.05), color, [0.86, 0.58, 0]);
+    pile.add(new CylinderGeometry(0.34, 0.34, 0.1, 6), color, [1.54, 0.66, 0], [0, 0, Math.PI / 2], [1.15, 1, 1]);
+    pile.add(new CylinderGeometry(0.2, 0.2, 0.12, 6), '#fff6ea', [1.55, 0.66, 0], [0, 0, Math.PI / 2], [1.15, 1, 1]);
+    for (const side of [-1, 1]) {
+      pile.add(new RoundedBoxGeometry(1.3, 0.3, 0.28, 2, 0.08), color, [-0.1, 0.5, side * 0.74]);
+      glow.add(new SphereGeometry(0.11, 12, 10), '#fff3b0', [1.52, 0.84, side * 0.46]);
+    }
   } else {
     // A diving bell's worth of brass, and a propeller nobody needs.
     pile.add(new CylinderGeometry(0.56, 0.56, 1.5, 20), color, [0.35, 0.56, 0], [0, 0, Math.PI / 2], [0.7, 1, 1.18]);

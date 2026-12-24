@@ -13,10 +13,12 @@
 export const TICK_HZ = 60;
 export const TICK_S = 1 / TICK_HZ;
 
-export type FighterKey = 'bolt' | 'mochi' | 'pepper' | 'anchor';
-export const FIGHTER_KEYS: readonly FighterKey[] = ['bolt', 'mochi', 'pepper', 'anchor'];
+export const FIGHTER_KEYS = [
+  'bolt', 'mochi', 'pepper', 'anchor', 'prickle', 'scoop', 'waddle', 'rex', 'ginger', 'carton',
+] as const;
+export type FighterKey = (typeof FIGHTER_KEYS)[number];
 
-/** What differs between the four. Every fighter has the same controls. */
+/** What differs between them. Every fighter has the same controls. */
 export interface FighterSpec {
   readonly key: FighterKey;
   readonly name: string;

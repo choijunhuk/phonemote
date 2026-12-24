@@ -234,6 +234,24 @@
 .bh-column[data-key='anchor'] .bh-portrait {
   --pc: #6cc4e0;
 }
+.bh-column[data-key='prickle'] .bh-portrait {
+  --pc: #e58fd0;
+}
+.bh-column[data-key='scoop'] .bh-portrait {
+  --pc: #9fe3cf;
+}
+.bh-column[data-key='waddle'] .bh-portrait {
+  --pc: #ffb066;
+}
+.bh-column[data-key='rex'] .bh-portrait {
+  --pc: #cfe86a;
+}
+.bh-column[data-key='ginger'] .bh-portrait {
+  --pc: #7fb2ff;
+}
+.bh-column[data-key='carton'] .bh-portrait {
+  --pc: #a9c3ff;
+}
 
 .bh-panel .bh-initial {
   font-size: calc(var(--u) * 11);

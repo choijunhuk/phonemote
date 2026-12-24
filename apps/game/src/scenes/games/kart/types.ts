@@ -13,7 +13,7 @@ import type { FighterKey } from '../brawl/types.js';
 export const TICK_HZ = 60;
 export const TICK_S = 1 / TICK_HZ;
 
-/** The brawl's four toys, now driving. */
+/** The brawl's toys, now driving. */
 export type DriverKey = FighterKey;
 
 export type TrackKey = 'desk' | 'night';
@@ -34,7 +34,7 @@ export type ItemKey =
   | 'magnet';
 export const ITEM_KEYS: readonly ItemKey[] = ['cola', 'eraser', 'jelly', 'popup', 'bubble', 'magnet'];
 
-/** What differs between the four. */
+/** What differs between them. */
 export interface DriverSpec {
   readonly key: DriverKey;
   /** 1 to 5, for the select screen's bars. */

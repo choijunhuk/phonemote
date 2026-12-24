@@ -4,7 +4,7 @@ import { AT, JOINTS, POSE_SIZE, nearestTurn, type Joint, type Pose } from './pos
 /**
  * Puts a pose (poses.ts) onto one generated model's skeleton.
  *
- * The four skeletons share bone names and nothing else: a T-pose here, an A-pose
+ * The skeletons share bone names and nothing else: a T-pose here, an A-pose
  * there, bones rolled every which way. So nothing is read from a bone's own
  * axes. At rest, each limb's direction in the model is measured, and the turn
  * that would hang it straight down is kept; a pose is then applied on top, in

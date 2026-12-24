@@ -11,7 +11,7 @@ import type { Fighter, FighterKey, MoveKey } from '../types.js';
  *
  * A pose is written against a neutral body that faces +x with arms and legs
  * hanging straight down. rig.ts works out how each model gets to that neutral,
- * so one set of poses fits all four.
+ * so one set of poses fits them all.
  */
 
 export const JOINTS = [
@@ -180,6 +180,42 @@ const STANCE: Readonly<Record<FighterKey, Pose>> = {
     shinL: [-8],
     shinR: [-10],
   }),
+  // A sheriff at noon: side on, legs apart, hands hanging by the hips, ready to draw.
+  prickle: makePose({
+    turn: 14, hips: [2], spine: [-4], head: [6, 0, -10],
+    armL: [16, 46], armR: [-14, 46], foreL: [46], foreR: [50],
+    legL: [14, 18], legR: [-14, 18], shinL: [-12], shinR: [-14],
+  }),
+  // A skater: one foot leading, arms out for balance.
+  scoop: makePose({
+    turn: 34, hips: [6], spine: [6], head: [-8, 0, -26],
+    armL: [30, 62], armR: [-10, 68], foreL: [18], foreR: [18],
+    legL: [34, 6], legR: [-26, 8], shinL: [-34], shinR: [-30],
+  }),
+  // A proud cook: belly out, flippers back, toes apart.
+  waddle: makePose({
+    turn: 4, hips: [-6], spine: [-8], head: [8],
+    armL: [-22, 40], armR: [-22, 40], foreL: [12], foreR: [12],
+    legL: [6, 14], legR: [-4, 14], shinL: [-6], shinR: [-6],
+  }),
+  // A rocker: leaning in, one fist up.
+  rex: makePose({
+    turn: 16, hips: [10], spine: [14], head: [-20, 0, -12],
+    armL: [112, 18], armR: [20, 34], foreL: [52], foreR: [64],
+    legL: [26, 14], legR: [-22, 14], shinL: [-28], shinR: [-24],
+  }),
+  // A cat about to pounce: low, paws up.
+  ginger: makePose({
+    turn: 20, hips: [12], spine: [12], head: [-20, 0, -14],
+    armL: [66, 22], armR: [44, 26], foreL: [66], foreR: [82],
+    legL: [36, 10], legR: [-28, 10], shinL: [-46], shinR: [-28],
+  }),
+  // A knight: straight-backed, forearm up as if behind a shield.
+  carton: makePose({
+    turn: 22, hips: [2], spine: [4], head: [-4, 0, -18],
+    armL: [62, 8], armR: [-6, 24], foreL: [80], foreR: [40],
+    legL: [20, 10], legR: [-18, 10], shinL: [-16], shinR: [-18],
+  }),
 };
 
 /** A move: where it gathers, where it lands, and where it ends up. */
@@ -269,6 +305,14 @@ const OWN: Partial<Record<FighterKey, Partial<Record<MoveKey, Swing>>>> = {
       { hips: [6], spine: [12], dx: 0.46 },
     ),
   },
+  // Head first, spikes and all.
+  rex: {
+    smashSide: swing(
+      { turn: 0, hips: [-10], spine: [-20], head: [-30], armL: [-50, 40], armR: [-50, 40], foreL: [40], foreR: [40], legL: [30], legR: [-36], shinL: [-50], shinR: [-40], dx: -0.18, stretch: 0.94 },
+      { turn: 0, hips: [16], spine: [26], head: [-14], armL: [-70, 40], armR: [-70, 40], foreL: [10], foreR: [10], legL: [60], legR: [-56], shinL: [-60], shinR: [-2], dx: 0.42, stretch: 1.04 },
+      { hips: [10], spine: [18], dx: 0.38 },
+    ),
+  },
   anchor: {
     smashSide: swing(
       { turn: 30, spine: [-14], head: [0, 0, -20], armL: [150, 4], armR: [150, 4], foreL: [30], foreR: [30], legL: [14], legR: [-36], shinL: [-30], shinR: [-50], dx: -0.14, fistL: 0.2, fistR: 0.2 },
@@ -345,6 +389,12 @@ export function poseFor(
         set(out, 'armR', swingLeg * 52, 16);
         set(out, 'foreL', 66);
         set(out, 'foreR', 66);
+      }
+      // Legs that short do not stride: the whole penguin rocks from foot to foot.
+      if (fighter.key === 'waddle') {
+        set(out, 'hips', 6 * speed, swingLeg * 13);
+        set(out, 'armL', -30, 46);
+        set(out, 'armR', -30, 46);
       }
       out[AT.dy] = Math.abs(lift) * 0.05;
       out[AT.turn] = 0;
