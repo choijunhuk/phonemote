@@ -92,6 +92,7 @@ export class SkiView {
   private spread = 0;
   /** 0 behind the racers, 1 round in front of them at the finish. */
   private swing = 0;
+  private readonly said = new Map<string, number>();
   private fast = 0;
   private streak = 0;
   private far = 1;
@@ -151,6 +152,10 @@ export class SkiView {
   say(playerId: number, text: string, color: string, size = 0.9): void {
     const runner = this.runners.get(playerId);
     if (!runner) return;
+    // Racers side by side get one word between them, not a smear of four.
+    const now = performance.now();
+    if (now - (this.said.get(text) ?? -1e9) < 500) return;
+    this.said.set(text, now);
     const { x, y, z } = runner.actor.group.position;
     this.world.pop(text, [x, y + 2.9, z], color, size * this.far);
   }
