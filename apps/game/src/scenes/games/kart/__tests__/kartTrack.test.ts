@@ -29,13 +29,16 @@ describe.each(TRACK_KEYS)('the %s track', (key) => {
   });
 
   it('never runs into itself at the same height', () => {
+    // One expectation for all pairs: there are enough of them to run out of time.
+    let gap = Infinity;
     for (const a of samples) {
       for (const b of samples) {
         const along = Math.abs(a.s - b.s);
         if (Math.min(along, length - along) < 45 || Math.abs(a.y - b.y) >= 6) continue;
-        expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan((a.width + b.width) / 2 + 1);
+        gap = Math.min(gap, Math.hypot(a.x - b.x, a.z - b.z) - (a.width + b.width) / 2);
       }
     }
+    expect(gap).toBeGreaterThan(1);
   });
 
   it('starts on a long straight', () => {
