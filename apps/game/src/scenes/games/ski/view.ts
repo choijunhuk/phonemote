@@ -267,12 +267,12 @@ export class SkiView {
     this.spread += (spread - this.spread) * (1 - Math.exp(-2 * dt));
     this.eyeX += (middle - this.eyeX) * (1 - Math.exp(-5 * dt));
     const done = state.phase === 'finish';
+    const dist = (state.phase === 'ready' ? 6 : 5.2 + rush * 1.8) + this.spread * 0.3 + across * 1.1;
+    const height = 3.1 + rush * 0.6 + this.spread * 0.18 + across * 0.2;
     // Name tags stay the same size on screen however far the camera backs off.
     const far = Math.max(1, dist / 7);
     for (const { actor } of this.runners.values()) actor.tag?.scale.set(actor.height * 0.62 * far, actor.height * 0.39 * far, 1);
     this.far = far;
-    const dist = (state.phase === 'ready' ? 6 : 5.2 + rush * 1.8) + this.spread * 0.3 + across * 1.1;
-    const height = 3.1 + rush * 0.6 + this.spread * 0.18 + across * 0.2;
     if (done) {
       // Round to the front, to see who made it, low enough on screen to clear
       // the score sheet.

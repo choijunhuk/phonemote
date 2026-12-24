@@ -11,7 +11,6 @@ import {
   createSki,
   findRacer,
   idealEdgeDeg,
-  idealX,
   presentRacers,
   readPose,
   readStillness,
@@ -57,10 +56,6 @@ function deg(value: number): string {
   const rounded = Math.round(value);
   if (rounded === 0) return '0°';
   return `${rounded > 0 ? '+' : '−'}${Math.abs(rounded)}°`;
-}
-
-function clamp(value: number, low: number, high: number): number {
-  return Math.min(high, Math.max(low, value));
 }
 
 export class Ski extends ToyScene {
