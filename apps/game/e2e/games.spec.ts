@@ -27,6 +27,11 @@ const TOTAL_SECONDS = 30;
  * a second still runs every scene's render code all the way through.
  */
 const RENDER_EVERY = 6;
+/**
+ * The three.js games cost software several times as much a frame, most of all
+ * with the screen split. Two a second still draws every phase of a match.
+ */
+const RENDER_ARCADE_EVERY = 30;
 const SCREENS = 'dist/e2e-screens';
 
 /** Swing, A, lean left, lean right, trigger — for each keyboard stand-in. */
@@ -166,7 +171,7 @@ async function play(
     {
       frames: Math.round(seconds * 60),
       frameMs: FRAME_MS,
-      renderEvery: RENDER_EVERY,
+      renderEvery: ARCADE.includes(gameKey) ? RENDER_ARCADE_EVERY : RENDER_EVERY,
       key: gameKey,
       keys: PLAYER_KEYS.slice(0, players),
     },

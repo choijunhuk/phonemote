@@ -15,8 +15,9 @@ import { sampleAt, type Sample, type Track } from '../track.js';
  * strips swept along the track.
  *
  * With four people on one screen everything is drawn four times, so what counts
- * is the number of draw calls. All the scenery is one mesh with its colours in
- * the vertices, and so is every guard rail.
+ * is the number of draw calls. The scenery keeps its colours in the vertices and
+ * is melted into a few big tiles: few enough to be cheap to draw, and small
+ * enough that what is behind the camera is not worked out at all.
  */
 
 const tint = new Color();
@@ -74,15 +75,27 @@ export class Pile {
     return this;
   }
 
-  get empty(): boolean {
-    return this.pieces.length === 0;
-  }
-
   build(): BufferGeometry {
     const merged = mergeGeometries(this.pieces);
     for (const piece of this.pieces) piece.dispose();
     this.pieces.length = 0;
     return merged ?? new BufferGeometry();
+  }
+
+  /** The same, as one geometry for each square of the map that has anything on it. */
+  tiles(size: number): BufferGeometry[] {
+    const tiles = new Map<string, Pile>();
+    const middle = new Vector3();
+    for (const piece of this.pieces) {
+      piece.computeBoundingBox();
+      piece.boundingBox!.getCenter(middle);
+      const key = `${Math.floor(middle.x / size)},${Math.floor(middle.z / size)}`;
+      let tile = tiles.get(key);
+      if (!tile) tiles.set(key, (tile = new Pile()));
+      tile.pieces.push(piece);
+    }
+    this.pieces.length = 0;
+    return [...tiles.values()].map((tile) => tile.build());
   }
 }
 

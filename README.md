@@ -134,7 +134,7 @@ angle, hand shake. A player who cannot see what they did cannot fix it.
 
 TypeScript (strict, `noUncheckedIndexedAccess`, no `any`) · Phaser 3 · three.js · Vite · WebRTC data channels
 · MQTT 3.1.1 and the PeerJS signaling protocol, both implemented directly · Node + `ws` for the LAN
-relay and the PhoneMote server · Docker and nginx · Vitest (880 tests) · Playwright (41 end-to-end
+relay and the PhoneMote server · Docker and nginx · Vitest (885 tests) · Playwright (41 end-to-end
 tests) · GitHub Actions and GitHub Pages · pnpm workspaces
 
 ```

@@ -1,21 +1,23 @@
 import {
   BoxGeometry,
+  Color,
   ConeGeometry,
   CylinderGeometry,
   Group,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  SkinnedMesh,
   SphereGeometry,
   Sprite,
   SpriteMaterial,
   TorusGeometry,
-  Color,
   type BufferGeometry,
   type Material,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { bubbleMaterial, tagTexture } from '../../brawl/view/parts.js';
+import { Spring } from '../../brawl/view/camera.js';
 import { makePose, mix, AT, POSE_SIZE, type Pose } from '../../brawl/view/poses.js';
 import { Toy, type ToyModels } from '../../brawl/view/toy.js';
 import type { DriverKey, Kart } from '../types.js';
@@ -139,8 +141,7 @@ export class KartModel {
   private readonly pose: Pose = new Float32Array(POSE_SIZE);
   private rolled = 0;
   private lean = 0;
-  private dip = 0;
-  private dipSpeed = 0;
+  private readonly dip = new Spring(190, 15);
   private yaw = 0;
   private boost = 0;
   private shown = 1;
@@ -220,6 +221,15 @@ export class KartModel {
     this.toy = new Toy(models, key, TOY_HEIGHT, color);
     this.toy.root.position.set(-0.28, SEAT_UP, 0);
     this.chassis.add(this.toy.root);
+    // A brawler is always on screen; a driver is behind most of the four cameras.
+    // Half as big again as at rest, for arms thrown up at the finish.
+    this.toy.root.updateMatrixWorld(true);
+    this.toy.root.traverse((node) => {
+      if (!(node instanceof SkinnedMesh)) return;
+      node.computeBoundingSphere();
+      node.boundingSphere!.radius *= 1.5;
+      node.frustumCulled = true;
+    });
 
     this.bubble = new Mesh(keep(new SphereGeometry(1.95, 30, 20)), keep(bubbleMaterial('#bfefff')));
     this.bubble.position.y = 0.95;
@@ -256,7 +266,7 @@ export class KartModel {
 
   /** A push on the springs: landing, a bump, a boost. */
   kick(amount: number): void {
-    this.dipSpeed += amount;
+    this.dip.kick(amount);
   }
 
   /** Steer, lean, roll the wheels and move the driver. */
@@ -268,14 +278,13 @@ export class KartModel {
     this.lean += ((slide !== 0 ? slide * 0.13 : -steer * 0.05 * Math.min(1, kart.speed / 12)) - this.lean) * ease(9);
     this.yaw += (slide * 0.34 - this.yaw) * ease(slide !== 0 ? 9 : 6);
     this.boost += ((kart.boost > 0 ? 1 : 0) - this.boost) * ease(10);
-    this.dipSpeed += (-this.dip * 190 - this.dipSpeed * 15) * dt;
-    this.dip += this.dipSpeed * dt;
+    const dip = this.dip.update(dt);
 
     const { chassis, wheels } = this;
     const hum = kart.speed > 1 ? Math.sin(time * 47 + kart.seat) * 0.008 : Math.sin(time * 31) * 0.012;
-    chassis.position.y = Math.max(-0.2, this.dip) + hum;
+    chassis.position.y = Math.max(-0.2, dip) + hum;
     chassis.rotation.x = this.lean;
-    chassis.rotation.z = this.boost * 0.07 + this.dip * 0.2;
+    chassis.rotation.z = this.boost * 0.07 + dip * 0.2;
     // Right is a smaller heading, and the group turns with the heading.
     const spinning = kart.spin > 0 ? (kart.spin / 75) * Math.PI * 4 : 0;
     this.group.children.forEach((child) => {
@@ -339,7 +348,7 @@ export class KartModel {
       pose[JOINT.armL] = pose[JOINT.armL]! + into * 17;
       pose[JOINT.armR] = pose[JOINT.armR]! - into * 17;
     }
-    pose[AT.stretch] = pose[AT.stretch]! * (1 + this.dip * 0.25);
+    pose[AT.stretch] = pose[AT.stretch]! * (1 + this.dip.at * 0.25);
     this.toy.pose(pose, { rate: 14, dt, yaw: 0, stand: false, squash: 1 });
   }
 

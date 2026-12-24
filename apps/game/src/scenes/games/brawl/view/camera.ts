@@ -89,3 +89,32 @@ export class Shake {
     return { x: wave(61, 0) * size * 0.75, y: wave(71, 1.7) * size * 0.75, roll: wave(47, 4) * size * 0.03 };
   }
 }
+
+/** Something on a spring: kicked, and back where it was a moment later. */
+export class Spring {
+  at = 0;
+  private speed = 0;
+
+  constructor(
+    private readonly stiffness: number,
+    private readonly damping: number,
+  ) {}
+
+  kick(amount: number): void {
+    this.speed += amount;
+  }
+
+  /**
+   * In steps no longer than a sixtieth. Taken whole, a frame of a tenth of a
+   * second threw it further out than it came from, every frame, until the toy
+   * on it was millions of metres tall and gone from the picture.
+   */
+  update(dt: number): number {
+    const steps = Math.ceil(dt * 60 - 0.01);
+    for (let i = 0; i < steps; i++) {
+      this.speed -= ((this.at * this.stiffness + this.speed * this.damping) * dt) / steps;
+      this.at += (this.speed * dt) / steps;
+    }
+    return this.at;
+  }
+}

@@ -30,7 +30,7 @@ import {
   type Stage,
 } from '../types.js';
 import { photographRoom } from './backdrop.js';
-import { FOV, Shake, follow, frame, type Shot } from './camera.js';
+import { FOV, Shake, Spring, follow, frame, type Shot } from './camera.js';
 import { Effects } from './effects.js';
 import { POSE_SIZE, cheerPose, clapPose, poseFor, type MoveTicks } from './poses.js';
 import { buildStage, type StageView } from './stage.js';
@@ -65,8 +65,8 @@ class FighterView {
   stride = 0;
   flash = 0;
   flashColor = '#ffffff';
-  squash = 1;
-  squashSpeed = 0;
+  /** How much taller than itself it is just now. */
+  readonly squash = new Spring(420, 20);
   smoke = 0;
   readonly bubble: Mesh;
   readonly ring: Mesh;
@@ -104,7 +104,7 @@ class FighterView {
   }
 
   kick(amount: number): void {
-    this.squashSpeed += amount;
+    this.squash.kick(amount);
   }
 
   dispose(): void {
@@ -452,8 +452,7 @@ export class BrawlView {
     else poseFor(fighter, ticksOf, this.time, view.stride, this.pose);
 
     // A spring back to full height after every knock and landing.
-    view.squashSpeed += ((1 - view.squash) * 420 - view.squashSpeed * 20) * dt;
-    view.squash = Math.min(1.45, Math.max(0.6, view.squash + view.squashSpeed * dt));
+    view.squash.at = Math.min(0.45, Math.max(-0.4, view.squash.update(dt)));
 
     const strike = fighter.action === 'attack' || fighter.action === 'jump' || fighter.action === 'charge';
     toy.pose(this.pose, {
@@ -461,7 +460,7 @@ export class BrawlView {
       dt,
       yaw: view.yaw,
       stand: fighter.grounded && fighter.action !== 'tumble',
-      squash: view.squash,
+      squash: 1 + view.squash.at,
     });
 
     view.flash = Math.max(0, view.flash - dt * 5);

@@ -40,6 +40,8 @@ const THICK = 0.55;
 const RAIL_UP = 0.62;
 const RAIL_RADIUS = 0.36;
 const PENCIL = 6;
+/** Metres along the side of one tile of scenery. */
+const TILE = 70;
 const RAMP = { length: 5, height: 1.25 } as const;
 const FONT = "'Apple SD Gothic Neo', 'Pretendard', 'Malgun Gothic', sans-serif";
 
@@ -139,20 +141,14 @@ export function buildCourse(track: Track, theme: Theme, low: boolean): Course {
   const pile = new Pile();
   const bright = new Pile();
   posts(track, theme, pile, noRail);
-  if (!theme.neon) pencilRails(track, theme, pile, noRail);
+  if (!theme.neon) pencilRails(track, theme, pile, noRail, low);
   pillars(track, theme, pile, inGap);
   scatter(track, theme, pile, bright, GROUND, low);
   const bulbs = arch(track, theme, pile);
-  if (!pile.empty) {
-    const solid = mesh(
-      pile.build(),
-      keep(new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, envMapIntensity: 1 })),
-    );
-    solid.castShadow = true;
-  }
-  if (!bright.empty) {
-    mesh(bright.build(), keep(new MeshBasicMaterial({ vertexColors: true, color: new Color(1.5, 1.5, 1.5) })), false);
-  }
+  const painted = keep(new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, envMapIntensity: 1 }));
+  for (const tile of pile.tiles(TILE)) mesh(tile, painted).castShadow = true;
+  const shining = keep(new MeshBasicMaterial({ vertexColors: true, color: new Color(1.5, 1.5, 1.5) }));
+  for (const tile of bright.tiles(TILE)) mesh(tile, shining, false);
 
   // The banner over the start line, and the lights that count down.
   const first = sampleAt(track, 0);
@@ -268,7 +264,8 @@ export function buildCourse(track: Track, theme: Theme, low: boolean): Course {
 
   // ---- item boxes ---------------------------------------------------------
   const boxCount = def.itemRows.length * 4;
-  const crate = keep(new RoundedBoxGeometry(1.35, 1.35, 1.35, 3, 0.16));
+  // Every crate is drawn wherever the camera looks, so on a slow machine they are plain boxes.
+  const crate = keep(low ? new BoxGeometry(1.35, 1.35, 1.35) : new RoundedBoxGeometry(1.35, 1.35, 1.35, 3, 0.16));
   const crates = new InstancedMesh(
     crate,
     keep(
@@ -355,7 +352,14 @@ export function buildCourse(track: Track, theme: Theme, low: boolean): Course {
  * By day the rails are pencils, laid end to end. Each is straight, so they are
  * short enough to follow a corner.
  */
-function pencilRails(track: Track, theme: Theme, pile: Pile, none: (sample: Sample, side: -1 | 1) => boolean): void {
+function pencilRails(
+  track: Track,
+  theme: Theme,
+  pile: Pile,
+  none: (sample: Sample, side: -1 | 1) => boolean,
+  low: boolean,
+): void {
+  const round = low ? 6 : 10;
   const stride = Math.max(2, Math.round(PENCIL / track.step));
   const [from, to] = [new Vector3(), new Vector3()];
   const along = new Vector3();
@@ -374,8 +378,8 @@ function pencilRails(track: Track, theme: Theme, pile: Pile, none: (sample: Samp
       const part = (top: number, bottom: number, start: number, end: number, sides: number, paintIt: string): void => {
         pencil.add(new CylinderGeometry(top, bottom, end - start, sides), paintIt, [0, (start + end) / 2, 0]);
       };
-      part(RAIL_RADIUS * 0.92, RAIL_RADIUS * 0.84, 0, 0.42, 10, '#ff8fa6');
-      part(RAIL_RADIUS * 0.98, RAIL_RADIUS * 0.98, 0.42, 0.95, 10, '#cfd6e0');
+      part(RAIL_RADIUS * 0.92, RAIL_RADIUS * 0.84, 0, 0.42, round, '#ff8fa6');
+      part(RAIL_RADIUS * 0.98, RAIL_RADIUS * 0.98, 0.42, 0.95, round, '#cfd6e0');
       part(RAIL_RADIUS, RAIL_RADIUS, 0.95, long - 0.95, 6, color);
       part(RAIL_RADIUS * 0.32, RAIL_RADIUS, long - 0.95, long - 0.3, 6, '#f3cf9b');
       part(0.02, RAIL_RADIUS * 0.32, long - 0.3, long, 6, '#2c2a33');
