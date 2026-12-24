@@ -1,5 +1,4 @@
 import {
-  ACESFilmicToneMapping,
   Color,
   DirectionalLight,
   Fog,
@@ -7,23 +6,21 @@ import {
   HemisphereLight,
   Mesh,
   MeshBasicMaterial,
-  PCFShadowMap,
   PMREMGenerator,
   PerspectiveCamera,
   RingGeometry,
   Scene,
   SphereGeometry,
-  ShaderMaterial,
+  type ShaderMaterial,
   Sprite,
   SpriteMaterial,
-  WebGLRenderer,
+  type WebGLRenderer,
   type Texture,
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ROSTER } from '../roster.js';
 import { moveData } from '../rules.js';
 import {
-  FIGHTER_KEYS,
   type BrawlEvent,
   type BrawlState,
   type Fighter,
@@ -35,8 +32,8 @@ import {
 import { photographRoom } from './backdrop.js';
 import { FOV, Shake, follow, frame, type Shot } from './camera.js';
 import { Effects } from './effects.js';
-import { POSE_SIZE, cheerPose, clapPose, poseFor, stancePose, type MoveTicks } from './poses.js';
-import { buildStage, paint, type StageView } from './stage.js';
+import { POSE_SIZE, cheerPose, clapPose, poseFor, type MoveTicks } from './poses.js';
+import { buildStage, type StageView } from './stage.js';
 import { bubbleMaterial, makeRenderer, photographToys, tagTexture } from './parts.js';
 import { Toy, loadToys, type ToyModels } from './toy.js';
 
@@ -47,7 +44,6 @@ import { Toy, loadToys, type ToyModels } from './toy.js';
 
 /** Degrees the toys turn towards the camera, so their faces can be seen. */
 const THREE_QUARTER = 27;
-const PORTRAIT = 320;
 
 const TICKS = new Map<MoveKey, MoveTicks>();
 function ticksOf(move: MoveKey): MoveTicks {
