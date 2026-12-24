@@ -135,7 +135,8 @@ function decide(bot: Bot, state: BrawlState, self: Fighter): PadInput {
   const reachable = here(target) && target.invulnerable === 0 && Math.abs(target.x - main.x) < edge + 1;
 
   if (bot.rest === 0 && reachable && self.move === null) {
-    const near = Math.abs(dx) < 2 * reach && Math.abs(dy) < 1.2;
+    // A short arm has to step in closer, or it only ever hits air.
+    const near = Math.abs(dx) < 1.15 * reach + ROSTER[target.key].width / 2 && Math.abs(dy) < 1.2;
     const above = Math.abs(dx) < 1.1 && dy > 0.8 && dy < 2.8;
     if (near || above) {
       bot.rest = Math.round(8 + (1 - bot.level) * 34 + random(bot) * 24);
@@ -156,7 +157,7 @@ function decide(bot: Bot, state: BrawlState, self: Fighter): PadInput {
   }
 
   // Approach, stopping at swinging distance and never past an edge.
-  let x = Math.abs(dx) > 1.2 ? toward : 0;
+  let x = Math.abs(dx) > reach ? toward : 0;
   if (x === 0 && self.facing !== toward && self.grounded) x = toward * 0.3;
   const ahead = self.x + x * 1.4 + self.vx * 0.15 - main.x;
   const onMain = self.y < main.y + 0.1;
