@@ -35,6 +35,8 @@ const GRADE = 0.22;
 const PITCH = -Math.atan(GRADE);
 /** How far behind the leader the camera still follows the last racer, metres. */
 const PACK = 24;
+/** Metres down the hill to the starting banner. */
+const START_AT = 24;
 /** Seconds a finished racer takes to coast to a stop. */
 const COAST = 2.2;
 const TRACK_POINTS = 220;
@@ -84,6 +86,7 @@ export class SkiView {
   private hill: Group | null = null;
   private config: SkiConfig | null = null;
   private gates: GateView[] = [];
+  private start: Group | null = null;
   private readonly runners = new Map<number, Runner>();
   private ghost: Actor | null = null;
   private ghostSkis: Group | null = null;
@@ -277,6 +280,9 @@ export class SkiView {
     const done = state.phase === 'finish';
     const dist = (state.phase === 'ready' ? 6 : 5.2 + rush * 1.8) + this.spread * 0.3 + across * 1.1;
     const height = 3.1 + rush * 0.6 + this.spread * 0.18 + across * 0.2;
+    // Backed off to hold a scattered field, the camera would look at it through
+    // the starting banner.
+    if (this.start) this.start.visible = this.focus < START_AT + 2 || dist < 9;
     // Name tags stay the same size on screen however far the camera backs off.
     const far = Math.max(1, dist / 7);
     for (const { actor } of this.runners.values()) actor.tag?.scale.set(actor.height * 0.62 * far, actor.height * 0.39 * far, 1);
@@ -594,7 +600,7 @@ export class SkiView {
     }
     for (const geometry of scenery.tiles(70)) hill.add(new Mesh(geometry, paintable));
 
-    this.arch(hill, 24, 8, '출발', '#2f8fe8');
+    this.start = this.arch(hill, START_AT, 8, '출발', '#2f8fe8');
     this.arch(hill, length, 9.5, '결승', '#ee3b24');
     const checks = new Pile();
     for (let x = -config.laneHalfWidth, i = 0; x < config.laneHalfWidth; x++, i++) {
@@ -634,7 +640,7 @@ export class SkiView {
   }
 
   /** Two giant pencils and a strip of paper between them. */
-  private arch(hill: Group, y: number, reach: number, word: string, color: string): void {
+  private arch(hill: Group, y: number, reach: number, word: string, color: string): Group {
     const pile = new Pile();
     for (const side of [-1, 1]) {
       const x = side * reach;
@@ -662,6 +668,7 @@ export class SkiView {
     group.add(posts, banner);
     group.position.set(0, -y * GRADE, -y);
     hill.add(group);
+    return group;
   }
 
   dispose(): void {

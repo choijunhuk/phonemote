@@ -39,12 +39,10 @@ import {
  * point on the face, so the sight sits exactly on that point and the flight is
  * only the replay of it.
  *
- * The release is read two ways on purpose. Archery's registry entry asks for
- * pose and stillness only, so the trigger coming up arrives as a plain
- * button_up carrying no rotation; if the entry ever gains `release`, the mapper
- * emits button_up first and the measured release immediately after. So a bare
- * button edge only arms the shot and the next frame fires it, which lets the
- * measured release overtake it.
+ * The trigger coming up arrives twice: a plain button_up, and right behind it
+ * the measured release with how far the phone turned while drawn. The button edge
+ * only arms the shot and the next frame fires it, so the measured one overtakes it;
+ * a phone that sends no measurement still shoots.
  */
 
 /** A shot fired from a bare button edge has no rotation to report. */
@@ -314,7 +312,7 @@ export class Archery extends ToyScene {
         ? `활 든 자세로 ${config.nockStillSeconds.toFixed(1)}초만 멈춰. 그 자세가 조준 기준이야`
         : state.archers.length > 1
           ? null
-          : '기울여서 위아래 조준 · TRIGGER 누르면 당기고 놓으면 발사 · 덜 당기면 아래로 떨어져',
+          : '위아래는 기울여서, 좌우는 당긴 채 폰을 돌려서 조준 · TRIGGER 누르면 당기고 놓으면 발사',
     );
   }
 

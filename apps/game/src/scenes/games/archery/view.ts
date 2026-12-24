@@ -471,7 +471,9 @@ export class ArcheryView {
         size: 0.07, stretch: 2.4, angle, spin: 9, color: shot.ring > 0 ? '#e8bf66' : '#c98a55', life: 0.5, gravity: 9,
       });
     }
-    this.world.pop(shot.ring > 0 ? (shot.ring === 10 ? '한가운데 10점!' : `${shot.ring}점`) : '빗나감', [to.x, to.y - 0.75, to.z + 0.5], shot.ring >= 9 ? '#ffc61a' : shot.ring > 0 ? '#ffffff' : '#ff8a7a', 0.5);
+    // A wide miss lands outside the picture; the word for it stays inside.
+    const wordX = Math.max(lane.x - FACE_R, Math.min(lane.x + FACE_R, to.x));
+    this.world.pop(shot.ring > 0 ? (shot.ring === 10 ? '한가운데 10점!' : `${shot.ring}점`) : '빗나감', [wordX, to.y - 0.75, to.z + 0.5], shot.ring >= 9 ? '#ffc61a' : shot.ring > 0 ? '#ffffff' : '#ff8a7a', 0.5);
     this.onImpact(lane.seat.id, shot);
   }
 

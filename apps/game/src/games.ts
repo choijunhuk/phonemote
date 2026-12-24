@@ -88,6 +88,13 @@ const POSE_ONLY: InputMapperConfig = { pose: true };
 const LEAN_INPUT: InputMapperConfig = { pose: true, stillness: true };
 
 /**
+ * Archery also needs how far the phone turned while the string was back. Gravity
+ * cannot see a turn about itself, so without this every arrow flew dead centre
+ * left to right.
+ */
+const ARCHERY_INPUT: InputMapperConfig = { ...LEAN_INPUT, release: true };
+
+/**
  * Bowling: stance from gravity, delivery from the swing, and the moment the
  * ball leaves the hand from the trigger going up. A gentle delivery may never
  * cross the swing threshold at all, so the release is a button edge rather than
@@ -314,7 +321,7 @@ export const GAMES: readonly GameDefinition[] = [
         detail: '각자 과녁에 엔드마다 3발, 동시에',
         minPlayers: 2,
         maxPlayers: 4,
-        input: LEAN_INPUT,
+        input: ARCHERY_INPUT,
       },
       {
         key: 'solo',
@@ -322,7 +329,7 @@ export const GAMES: readonly GameDefinition[] = [
         detail: '6엔드 18발, 180점 만점',
         minPlayers: 1,
         maxPlayers: 1,
-        input: LEAN_INPUT,
+        input: ARCHERY_INPUT,
       },
       {
         key: 'practice',
@@ -330,7 +337,7 @@ export const GAMES: readonly GameDefinition[] = [
         detail: '점수 없이, 버티는 동안의 흔들림과 조준점 궤적을 그린다',
         minPlayers: 1,
         maxPlayers: 4,
-        input: LEAN_INPUT,
+        input: ARCHERY_INPUT,
       },
     ],
   },
