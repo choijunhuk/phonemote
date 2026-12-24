@@ -46,6 +46,14 @@ const SOUNDS = {
   whoosh: (s, g, k) => {
     s.hiss(g, 'bandpass', { from: 500, to: 1600 + 1800 * k, length: 0.16 + 0.14 * k, gain: 0.25 + 0.35 * k, attack: 0.06 }, 1.4);
   },
+  /** A bow: the limbs taking the strain, and the string letting go. */
+  creak: (s, g) => {
+    for (let i = 0; i < 6; i++) s.hiss(g, 'bandpass', { from: 420 + i * 90, at: i * 0.075, length: 0.04, gain: 0.3 }, 7);
+  },
+  twang: (s, g, k) => {
+    s.tone(g, 'sawtooth', { from: 196 + 40 * k, to: 92, length: 0.22, gain: 0.16 + 0.1 * k });
+    s.tone(g, 'triangle', { from: 392, to: 180, length: 0.16, gain: 0.18 });
+  },
   jump: (s, g) => {
     s.tone(g, 'sine', { from: 300, to: 620, length: 0.12, gain: 0.22 });
   },

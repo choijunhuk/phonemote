@@ -1,15 +1,15 @@
-import type Phaser from 'phaser';
-import { session } from '../../session.js';
+import { avatarOf } from '../../avatars.js';
+import { session, type ControllerView, type SessionPlayer } from '../../session.js';
 import { signed } from '../../ui/format.js';
-import { BaseGameScene } from './BaseGameScene.js';
 import type { CanonicalAngles, GameAction } from '../../input/types.js';
-import { sfx } from '../../ui/audio.js';
+import type { FighterKey } from './brawl/types.js';
+import type { ArcheryHud, LaneInfo } from './archery/hud.js';
+import type { ArcheryView } from './archery/view.js';
+import { ToyScene } from './layer.js';
+import type { TableAudio } from './table/audio.js';
+import type { TableHud } from './table/hud.js';
 import {
-  RING_WIDTH,
-  TARGET_RADIUS,
-  aimRadius,
   archeryConfigFor,
-  arrowNumber,
   createArchery,
   endTotal,
   maxScore,
@@ -25,87 +25,41 @@ import {
   type Archer,
   type ArcheryEvent,
   type ArcheryModeKey,
+  type ArcheryShot,
   type ArcheryState,
-  type ArcheryTraceSample,
 } from './archeryState.js';
 
 /**
  * Archery: draw, hold, and let go before the shake arrives.
  *
- * Every rule is in archeryState.ts. This file owns three things the rules
- * cannot: the target face, the sound and buzz each event deserves, and the
- * practice screen — the shake curve of the hold, the aim path replayed slowly,
- * and the elevation printed beside the ring it scored.
+ * Every rule is in archeryState.ts; the range is archery/view.ts and the
+ * stickers are archery/hud.ts. This file passes the phone in and the events out.
  *
- * The design also asks for a live parabola during the draw. There is no
- * trajectory anywhere in the rules — elevation maps straight to a point on the
- * face — so drawing an arc here would be this scene inventing physics the score
- * does not come from, which is the one thing a scene must not do. The elevation
- * in degrees next to the ring teaches the same mapping from numbers the game
- * actually used.
+ * There is no wind and no distance in the rules: elevation maps straight to a
+ * point on the face, so the sight sits exactly on that point and the flight is
+ * only the replay of it.
  *
  * The release is read two ways on purpose. Archery's registry entry asks for
  * pose and stillness only, so the trigger coming up arrives as a plain
  * button_up carrying no rotation; if the entry ever gains `release`, the mapper
  * emits button_up first and the measured release immediately after. So a bare
  * button edge only arms the shot and the next frame fires it, which lets the
- * measured release overtake it. Windage is then labelled as unmeasured rather
- * than printed as a confident 0.0 degrees.
+ * measured release overtake it.
  */
-
-/** Nothing on a TV across a room goes below this (house rule). */
-const SMALL_TEXT = '22px';
-const BODY_TEXT = '24px';
-const HEAD_TEXT = '26px';
-
-const SANS = 'system-ui, sans-serif';
-const MONO = 'ui-monospace, monospace';
-
-const INK = '#f1f3f8';
-const DIM = '#98a0b3';
-const WARN = '#ffa502';
-const GOOD = '#2ed573';
-
-/** World Archery colours, outermost band first. */
-const BAND_COLORS = [0xf1f3f8, 0x20242e, 0x3ba7d8, 0xe14b4b, 0xf2c94c] as const;
-
-/**
- * The lane, top to bottom. The face used to sit at 236 with a 178 px radius,
- * so its top edge covered the status line at y 48-80 (the "last shot" callout
- * read as a smudge behind the target) and its bottom edge sat on the draw bar.
- */
-const FACE_Y = 262;
-const FACE_RADIUS_MATCH = 168;
-const FACE_RADIUS_PRACTICE = 144;
-const BAR_Y = 448;
-const NAME_Y = 474;
-const END_Y = 506;
-const READING_Y = 536;
-const GRAPH_TOP = 626;
-const GRAPH_HEIGHT = 52;
-
-/**
- * Slow motion for the aim replay.
- *
- * A hold lasts one to three seconds and the whole point of the replay is to
- * show the drift inside it, which at full speed is a blink.
- */
-const REPLAY_SPEED = 0.35;
-
-/** The shortest hold worth spreading across the graph's full width. */
-const GRAPH_MIN_SPAN_MS = 2000;
-
-/** Below this the graph is drawing sensor noise, not shake. */
-const GRAPH_MIN_PEAK = 10;
 
 /** A shot fired from a bare button edge has no rotation to report. */
 const NO_ROTATION: CanonicalAngles = { yaw: 0, pitch: 0, roll: 0 };
 
 const MODE_LABEL: Readonly<Record<ArcheryModeKey, string>> = {
-  practice: '연습 — 버티고, 재고, 한 발씩',
-  solo: '혼자 — 6엔드 18발',
-  versus: '대전 — 각자 과녁, 동시에',
+  practice: '양궁 연습',
+  solo: '혼자 쏘기',
+  versus: '양궁 대전',
 };
+
+/** A lane each, and a screen divides into four. */
+const LANES = 4;
+/** Seconds the last arrow is looked at before the results cover it. */
+const FINISH_LOOK = 2.8;
 
 /**
  * The lobby can hand over any mode key. archeryConfigFor falls back to practice
@@ -116,103 +70,83 @@ function asArcheryMode(mode: string): ArcheryModeKey {
   return mode === 'solo' || mode === 'versus' ? mode : 'practice';
 }
 
-interface Lane {
-  readonly container: Phaser.GameObjects.Container;
-  readonly marks: Phaser.GameObjects.Graphics;
-  readonly graph: Phaser.GameObjects.Graphics;
-  readonly nameText: Phaser.GameObjects.Text;
-  readonly endText: Phaser.GameObjects.Text;
-  readonly readingText: Phaser.GameObjects.Text;
-  readonly graphText: Phaser.GameObjects.Text;
-  readonly drawBar: Phaser.GameObjects.Rectangle;
-  readonly radius: number;
-  readonly barWidth: number;
-  readonly graphWidth: number;
-  readonly color: number;
-  readonly colorHex: string;
-  readonly name: string;
-}
-
-export class Archery extends BaseGameScene {
+export class Archery extends ToyScene {
   private state: ArcheryState = createArchery();
-  private archeryMode: ArcheryModeKey = 'practice';
-  private readonly lanes = new Map<number, Lane>();
+  private view: ArcheryView | null = null;
+  private hud: TableHud | null = null;
+  private lanes: ArcheryHud | null = null;
+  private audio: TableAudio | null = null;
   /** Trigger edges waiting one frame for a measured release to overtake them. */
   private readonly pendingRelease = new Set<number>();
-  /** Whose last shot carried a real yaw integral rather than a bare edge. */
-  private readonly measuredWindage = new Set<number>();
-  /** Seconds the aim replay has been running, per archer. */
-  private readonly replaySeconds = new Map<number, number>();
-  private headerText!: Phaser.GameObjects.Text;
-  private clockText!: Phaser.GameObjects.Text;
-  private statusText!: Phaser.GameObjects.Text;
-  private bannerText!: Phaser.GameObjects.Text;
+  private seated = '';
+  private overFor = 0;
 
   constructor() {
     super('archery');
   }
 
-  protected build(): void {
-    const { width } = this.scale;
+  private get archeryMode(): ArcheryModeKey {
+    return asArcheryMode(this.mode);
+  }
 
-    // Phaser calls create() again on the same instance, so a second round would
-    // otherwise open on the last one's end number, its shot cards and its
-    // finished banner.
-    this.archeryMode = asArcheryMode(this.mode);
+  protected override async boot(layer: HTMLElement): Promise<void> {
+    // The same instance is used again, so nothing of the last round is trusted.
     this.state = createArchery(archeryConfigFor(this.mode));
-    this.lanes.clear();
     this.pendingRelease.clear();
-    this.measuredWindage.clear();
-    this.replaySeconds.clear();
+    this.seated = '';
+    this.overFor = 0;
 
-    this.headerText = this.add
-      .text(18, 14, MODE_LABEL[this.archeryMode], {
-        fontFamily: SANS,
-        fontSize: HEAD_TEXT,
-        color: INK,
-      })
-      .setOrigin(0, 0);
+    const [{ TableHud: Hud }, { TableAudio: Audio }, { ArcheryHud: Lanes }, { ArcheryView: View }] = await Promise.all([
+      import('./table/hud.js'),
+      import('./table/audio.js'),
+      import('./archery/hud.js'),
+      import('./archery/view.js'),
+    ]);
+    if (!layer.isConnected) return;
+    const stage = document.createElement('div');
+    stage.className = 'arcade-pane';
+    layer.append(stage);
+    const lanes = new Lanes(layer);
+    const hud = new Hud(layer, '데스크 양궁');
+    // The lane stickers sit inside the sheet, which is where --u is.
+    hud.box.prepend(lanes.box);
+    hud.progress(0);
+    this.hud = hud;
+    this.lanes = lanes;
+    this.audio = new Audio();
+    const view = new View(stage);
+    this.view = view;
+    view.onImpact = (_id, shot) => this.impact(shot);
+    const keys = new Set<FighterKey>([1, 2, 3, 4].map(avatarOf));
+    for (const player of session.players) keys.add(avatarOf(player.id));
+    await view.load([...keys], (done) => hud.progress(done));
+    if (this.view !== view) return;
+    hud.progress(null);
+    this.seat();
+    this.audio.music('focus');
+  }
 
-    this.clockText = this.add
-      .text(width - 18, 14, '', {
-        fontFamily: MONO,
-        fontSize: HEAD_TEXT,
-        color: DIM,
-      })
-      .setOrigin(1, 0);
+  /** Everybody already here keeps their record; the lanes follow who is here. */
+  private seat(): void {
+    const players = session.players.slice(0, LANES);
+    syncArchers(
+      this.state,
+      players.map((player) => ({ id: player.id, present: player.present })),
+    );
+    const cast = players.map((player) => `${player.id}:${avatarOf(player.id)}`).join();
+    if (cast === this.seated) return;
+    this.seated = cast;
+    const seats = players.map((player) => ({ id: player.id, key: avatarOf(player.id), name: player.name, color: player.color }));
+    this.view?.build(seats);
+    this.lanes?.build(seats);
+  }
 
-    // The one line that always says what the game is waiting for. A player
-    // holding a phone that measured nothing cannot otherwise tell whether the
-    // game wants a stiller hand, a trigger, or somebody else's phone.
-    this.statusText = this.add
-      .text(width / 2, 48, '', {
-        fontFamily: SANS,
-        fontSize: HEAD_TEXT,
-        color: WARN,
-        align: 'center',
-        wordWrap: { width: width - 40 },
-      })
-      .setOrigin(0.5, 0);
-
-    this.bannerText = this.add
-      .text(width / 2, this.scale.height * 0.44, '', {
-        fontFamily: SANS,
-        fontSize: '40px',
-        color: INK,
-        align: 'center',
-        backgroundColor: '#0f1116',
-        padding: { x: 20, y: 14 },
-      })
-      .setOrigin(0.5)
-      .setDepth(900)
-      .setVisible(false);
-
-    // The listener fires as it is registered, which is what builds the lanes
-    // for whoever is already in the room.
-    this.onCleanup(session.onPlayersChanged(() => this.rebuildLanes()));
+  protected override onRoster(): void {
+    this.seat();
   }
 
   protected override onGameAction(action: GameAction): void {
+    if (!this.view) return;
     switch (action.kind) {
       case 'pose':
         // Gravity, not angles: elevation is read against the archer's own grip
@@ -220,18 +154,12 @@ export class Archery extends BaseGameScene {
         readPose(this.state, action.playerId, action.up, this.time.now);
         return;
       case 'stillness':
-        readStillness(
-          this.state,
-          action.playerId,
-          action.rate,
-          action.still,
-          action.stalled,
-          this.time.now,
-        );
+        readStillness(this.state, action.playerId, action.rate, action.still, action.stalled, this.time.now);
         return;
       case 'button_down':
-        if (action.button === 'TRIGGER') {
-          this.play(pullTrigger(this.state, action.playerId, this.time.now));
+        if (action.button === 'TRIGGER') this.apply(pullTrigger(this.state, action.playerId, this.time.now));
+        if (action.button === 'A' && this.state.phase === 'over' && this.overFor > FINISH_LOOK) {
+          this.scene.restart({ mode: this.mode });
         }
         return;
       case 'button_up':
@@ -240,249 +168,27 @@ export class Archery extends BaseGameScene {
         return;
       case 'release':
         this.pendingRelease.delete(action.playerId);
-        this.measuredWindage.add(action.playerId);
-        this.play(
-          releaseTrigger(this.state, action.playerId, action.rotation, action.rate, this.time.now),
-        );
+        this.apply(releaseTrigger(this.state, action.playerId, action.rotation, action.rate, this.time.now));
         return;
       default:
         return;
     }
   }
 
-  protected override teardown(): void {
-    // The lanes hold destroyed game objects once the scene shuts down, and the
-    // next run wrote to them.
-    this.lanes.clear();
-  }
-
-  protected step(dt: number): void {
+  protected play(dt: number): void {
     for (const playerId of this.pendingRelease) {
-      this.measuredWindage.delete(playerId);
       // Zero rotation is the honest reading of a bare button edge, and a zero
       // release rate leaves the shake to the smoothed wobble the rules kept.
-      this.play(releaseTrigger(this.state, playerId, NO_ROTATION, 0, this.time.now));
+      this.apply(releaseTrigger(this.state, playerId, NO_ROTATION, 0, this.time.now));
     }
     this.pendingRelease.clear();
-
-    this.play(stepArchery(this.state, dt, this.time.now));
-
-    for (const archer of this.state.archers) {
-      this.replaySeconds.set(archer.id, (this.replaySeconds.get(archer.id) ?? 0) + dt);
+    this.apply(stepArchery(this.state, dt, this.time.now));
+    if (this.state.phase === 'over') {
+      this.overFor += dt;
+      this.returnToLobbyAfter(25);
     }
-
-    if (this.state.phase === 'over') this.returnToLobbyAfter(10);
-    this.render();
-  }
-
-  /** Sound and vibration, which are the only things the rules cannot do. */
-  private play(events: readonly ArcheryEvent[]): void {
-    for (const event of events) {
-      switch (event.kind) {
-        case 'grip_taken':
-          sfx.tick();
-          // Every pulse here is at least 25 ms: shorter than that an Android
-          // motor never finishes spinning up and the phone feels dead.
-          session.vibrate(event.playerId, [30]);
-          session.log(`그립 P${event.playerId}`);
-          break;
-        case 'grip_rejected':
-          sfx.whiff();
-          session.vibrate(event.playerId, [25, 60, 25]);
-          session.log(`그립 거부 P${event.playerId} (앙각을 못 읽는 자세)`);
-          break;
-        case 'draw_started':
-          sfx.wall();
-          session.vibrate(event.playerId, [30]);
-          this.replaySeconds.set(event.playerId, 0);
-          break;
-        case 'full_draw':
-          sfx.tick();
-          session.vibrate(event.playerId, [45]);
-          break;
-        case 'overhold':
-          sfx.whiff();
-          session.vibrate(event.playerId, [25, 60, 25]);
-          break;
-        case 'loose': {
-          const { shot } = event;
-          // A shot that missed the face has no ring to celebrate, and hit()
-          // rises in pitch with its argument, so the gold is the brightest
-          // sound in the game.
-          if (shot.ring > 0) sfx.hit(shot.ring / 10);
-          else sfx.whiff();
-          // Longer for a full draw, because that is the string that had the
-          // most in it.
-          session.vibrate(event.playerId, [Math.round(30 + shot.draw * 40)]);
-          this.replaySeconds.set(event.playerId, 0);
-          session.log(
-            `발사 P${event.playerId} ${shot.ring}점 앙각 ${shot.elevationDeg.toFixed(1)}° ` +
-              `흔들림 ${shot.wobble.toFixed(1)}°/s`,
-          );
-          break;
-        }
-        case 'arrows_lost':
-          sfx.whiff();
-          session.vibrate(event.playerId, [200]);
-          session.log(`시간 초과 P${event.playerId} — ${event.arrows}발 잃음`);
-          break;
-        case 'end_started':
-          sfx.tick();
-          session.log(`${event.end}엔드 시작`);
-          break;
-        case 'end_finished':
-          sfx.point();
-          break;
-        case 'over':
-          sfx.win();
-          session.log('경기 종료');
-          break;
-      }
-    }
-  }
-
-  private rebuildLanes(): void {
-    const { width } = this.scale;
-    for (const lane of this.lanes.values()) lane.container.destroy();
-    this.lanes.clear();
-
-    const players = session.players;
-    // Scores, grips and cards live in the state, which keeps every archer it
-    // already knows: somebody joining must not cost the room its match.
-    syncArchers(
-      this.state,
-      players.map((player) => ({ id: player.id, present: player.present })),
-    );
-
-    const columnWidth = width / Math.max(1, players.length);
-    // Practice gives the bottom third of the lane to the shake graph, so the
-    // face is smaller there than in a match.
-    const radius = Math.min(
-      columnWidth * 0.32,
-      this.archeryMode === 'practice' ? FACE_RADIUS_PRACTICE : FACE_RADIUS_MATCH,
-    );
-    const barWidth = columnWidth - 96;
-    const graphWidth = columnWidth - 70;
-
-    players.forEach((player, index) => {
-      const color = Number(`0x${player.color.slice(1)}`);
-      const laneX = columnWidth * (index + 0.5);
-
-      const face = this.add.graphics();
-      this.drawFace(face, radius);
-      const marks = this.add.graphics();
-      const graph = this.add.graphics();
-
-      const nameText = this.add
-        .text(0, NAME_Y, player.name, {
-          fontFamily: SANS,
-          fontSize: HEAD_TEXT,
-          color: player.color,
-        })
-        .setOrigin(0.5, 0);
-      const endText = this.add
-        .text(0, END_Y, '', {
-          fontFamily: MONO,
-          fontSize: BODY_TEXT,
-          color: INK,
-        })
-        .setOrigin(0.5, 0);
-      const readingText = this.add
-        .text(0, READING_Y, '', {
-          fontFamily: MONO,
-          fontSize: SMALL_TEXT,
-          color: DIM,
-          align: 'center',
-          wordWrap: { width: columnWidth - 24 },
-        })
-        .setOrigin(0.5, 0)
-        .setLineSpacing(4);
-      const graphText = this.add
-        .text(0, GRAPH_TOP + GRAPH_HEIGHT + 4, '', {
-          fontFamily: MONO,
-          fontSize: SMALL_TEXT,
-          color: DIM,
-          align: 'center',
-          wordWrap: { width: columnWidth - 24 },
-        })
-        .setOrigin(0.5, 0)
-        .setVisible(this.archeryMode === 'practice');
-
-      const barTrack = this.add.rectangle(0, BAR_Y, barWidth, 16, 0x232838);
-      const drawBar = this.add
-        .rectangle(-barWidth / 2, BAR_Y, barWidth, 16, color)
-        .setOrigin(0, 0.5)
-        .setScale(0, 1);
-
-      const container = this.add.container(laneX, 0, [
-        face,
-        marks,
-        graph,
-        barTrack,
-        drawBar,
-        nameText,
-        endText,
-        readingText,
-        graphText,
-      ]);
-
-      this.lanes.set(player.id, {
-        container,
-        marks,
-        graph,
-        nameText,
-        endText,
-        readingText,
-        graphText,
-        drawBar,
-        radius,
-        barWidth,
-        graphWidth,
-        color,
-        colorHex: player.color,
-        name: player.name,
-      });
-    });
-  }
-
-  /** The ten bands, from the rules' own face rather than a redrawn ten. */
-  private drawFace(face: Phaser.GameObjects.Graphics, radius: number): void {
-    const bands = Math.round(TARGET_RADIUS / RING_WIDTH);
-    for (let band = 0; band < bands; band++) {
-      const outer = radius * ((bands - band) / bands);
-      const color = BAND_COLORS[Math.min(BAND_COLORS.length - 1, Math.floor(band / 2))] ?? 0xf1f3f8;
-      face.fillStyle(color, 1);
-      face.fillCircle(0, FACE_Y, outer);
-      face.lineStyle(2, 0x0f1116, 0.5);
-      face.strokeCircle(0, FACE_Y, outer);
-    }
-  }
-
-  private render(): void {
-    const { config } = this.state;
-    const shooting = this.state.phase === 'shooting';
-
-    this.headerText.setText(
-      `${MODE_LABEL[this.archeryMode]}   ${this.state.end}/${config.ends} 엔드`,
-    );
-    this.clockText.setText(
-      config.endSeconds > 0 && shooting
-        ? `남은 시간 ${Math.max(0, config.endSeconds - this.state.endClock).toFixed(0)}초`
-        : `한 엔드 ${config.arrowsPerEnd}발`,
-    );
-
-    for (const archer of this.state.archers) {
-      const lane = this.lanes.get(archer.id);
-      if (!lane) continue;
-      this.renderLane(archer, lane);
-    }
-
-    this.statusText.setText(this.statusLine());
-    this.renderWaiting();
-    this.renderBanner();
-
     session.status =
-      `archery ${this.state.phase} ${this.state.end}/${config.ends}  ` +
+      `archery ${this.state.phase} ${this.state.end}/${this.state.config.ends}  ` +
       this.state.archers
         .map(
           (archer) =>
@@ -492,318 +198,266 @@ export class Archery extends BaseGameScene {
         .join('  ');
   }
 
-  private renderLane(archer: Archer, lane: Lane): void {
-    const { config } = this.state;
-    const drawing = archer.phase === 'draw';
-
-    lane.container.setAlpha(archer.present ? 1 : 0.45);
-    lane.drawBar.setScale(archer.draw, 1);
-    // The bar turns to the warning colour on the same event that buzzes the
-    // phone, so the screen and the hand never disagree about the bow arm.
-    lane.drawBar.setFillStyle(archer.announcedOverhold ? 0xffa502 : lane.color);
-    lane.nameText.setColor(drawing ? GOOD : lane.colorHex);
-    lane.nameText.setText(`${lane.name}   ${totalScore(archer)}점`);
-
-    const shots = shotsThisEnd(archer, this.state.end);
-    const card = shots
-      .map((shot) => (shot.timedOut ? '시간초과' : shot.ring === 0 ? 'M' : String(shot.ring)))
-      .join(' · ');
-    lane.endText.setText(
-      `${this.state.end}엔드 ${arrowNumber(this.state, archer)}/${config.arrowsPerEnd}` +
-        (card === '' ? '' : `   ${card}`),
-    );
-
-    lane.readingText.setText(this.readings(archer));
-    this.drawMarks(archer, lane);
-    if (this.archeryMode === 'practice') this.drawGraph(archer, lane);
-  }
-
-  /**
-   * The archer's own measurements, in practice mode.
-   *
-   * This is what practice is for. A player who cannot see what their movement
-   * measured cannot tell a bad shot from one the game never saw, so every
-   * number the shot was built from is on the screen: the elevation that aimed
-   * it, the shake at the loose and across the hold, how far the string came
-   * back, and how long the arm held it.
-   */
-  private readings(archer: Archer): string {
-    const shot = archer.lastShot;
-    if (this.archeryMode !== 'practice') {
-      return `앙각 ${signed(archer.elevationDeg)}°`;
-    }
-
-    // Four lanes on a 1280 screen leave a 320px column, which at 22px
-    // monospace is about twenty-two characters. Anything longer wraps, and the
-    // wrapped block ran through the shake graph and off the bottom — so the
-    // labels are short and each line is one measurement, not three.
-    const live =
-      `앙각 ${signed(archer.elevationDeg)}°  흔들 ${archer.wobble.toFixed(1)}°/s
-` +
-      `당김 ${Math.round(archer.draw * 100)}%  버팀 ${archer.holdSeconds.toFixed(1)}초`;
-
-    if (!shot) return `${live}
-첫 발을 쏘면 여기에`;
-
-    return `${live}
-지난발 ${shot.ring === 0 ? 'M' : `${shot.ring}점`}  앙각 ${signed(shot.elevationDeg)}°`;
-  }
-
-  /**
-   * The face: this end's arrows, the aim circle, and the replayed aim path.
-   *
-   * Only this end is drawn. Eighteen arrows on one face stops being a card the
-   * archer can read at a glance, and the totals under it carry the round.
-   */
-  private drawMarks(archer: Archer, lane: Lane): void {
-    const { marks } = lane;
-    marks.clear();
-
-    for (const shot of shotsThisEnd(archer, this.state.end)) {
-      if (shot.timedOut) continue;
-      const point = this.facePoint(lane, shot.x, shot.y);
-      marks.fillStyle(0xf1f3f8, 1);
-      marks.fillCircle(point.x, point.y, 6);
-      marks.lineStyle(2, 0x0f1116, 1);
-      marks.strokeCircle(point.x, point.y, 6);
-    }
-
-    const trace = this.shownTrace(archer);
-    if (this.archeryMode === 'practice' && trace.length > 1) {
-      marks.lineStyle(2, lane.color, 0.45);
-      marks.beginPath();
-      trace.forEach((sample, index) => {
-        const point = this.facePoint(lane, sample.x, sample.y);
-        if (index === 0) marks.moveTo(point.x, point.y);
-        else marks.lineTo(point.x, point.y);
-      });
-      marks.strokePath();
-
-      const head = traceAt(trace, this.replayMs(archer, trace));
-      if (head) {
-        const point = this.facePoint(lane, head.x, head.y);
-        marks.fillStyle(lane.color, 1);
-        marks.fillCircle(point.x, point.y, 7);
+  /** Sound, words and vibration, which are the only things the rules cannot do. */
+  private apply(events: readonly ArcheryEvent[]): void {
+    const { audio } = this;
+    for (const event of events) {
+      switch (event.kind) {
+        case 'grip_taken':
+          audio?.play('pick');
+          // Every pulse here is at least 25 ms: shorter than that an Android
+          // motor never finishes spinning up and the phone feels dead.
+          session.vibrate(event.playerId, [30]);
+          session.log(`그립 P${event.playerId}`);
+          break;
+        case 'grip_rejected':
+          audio?.play('bad');
+          session.vibrate(event.playerId, [25, 60, 25]);
+          session.log(`그립 거부 P${event.playerId} (앙각을 못 읽는 자세)`);
+          break;
+        case 'draw_started':
+          audio?.play('creak');
+          session.vibrate(event.playerId, [30]);
+          this.view?.beginDraw(event.playerId);
+          break;
+        case 'full_draw':
+          audio?.play('move');
+          session.vibrate(event.playerId, [45]);
+          break;
+        case 'overhold':
+          audio?.play('buzzer');
+          session.vibrate(event.playerId, [25, 60, 25]);
+          break;
+        case 'loose': {
+          const { shot } = event;
+          audio?.play('twang', shot.draw);
+          audio?.play('whoosh', shot.draw);
+          // Longer for a full draw, because that is the string that had the most in it.
+          session.vibrate(event.playerId, [Math.round(30 + shot.draw * 40)]);
+          this.view?.loose(event.playerId, shot);
+          session.log(
+            `발사 P${event.playerId} ${shot.ring}점 앙각 ${shot.elevationDeg.toFixed(1)}° ` +
+              `흔들림 ${shot.wobble.toFixed(1)}°/s`,
+          );
+          break;
+        }
+        case 'arrows_lost':
+          audio?.play('buzzer');
+          session.vibrate(event.playerId, [200]);
+          this.hud?.call('시간 초과!', 'bad', `${this.nameOf(event.playerId)} ${event.arrows}발 놓침`);
+          session.log(`시간 초과 P${event.playerId} — ${event.arrows}발 잃음`);
+          break;
+        case 'end_started':
+          audio?.play('whistle');
+          this.hud?.call(event.end === this.state.config.ends ? '마지막 엔드!' : `${event.end}엔드`, 'cool');
+          session.log(`${event.end}엔드 시작`);
+          break;
+        case 'end_finished':
+          audio?.play('coin');
+          break;
+        case 'over': {
+          audio?.play('cheer');
+          audio?.music('results');
+          const best = standings(this.state)[0];
+          if (best) this.view?.celebrate(best.id);
+          session.log('경기 종료');
+          break;
+        }
       }
     }
-
-    if (!archer.present || !archer.grip) return;
-    if (archer.phase !== 'nock' && archer.phase !== 'draw') return;
-
-    const centre = this.facePoint(lane, archer.aim.x, archer.aim.y);
-    // The same radius the shake will cost at the loose, not a display number of
-    // its own: a circle that disagrees with the score teaches nothing.
-    const sight = Math.max(6, aimRadius(archer, this.state.config) * (lane.radius / TARGET_RADIUS));
-    marks.lineStyle(3, lane.color, 0.9);
-    marks.strokeCircle(centre.x, centre.y, sight);
-    marks.lineBetween(centre.x - sight - 10, centre.y, centre.x + sight + 10, centre.y);
-    marks.lineBetween(centre.x, centre.y - sight - 10, centre.x, centre.y + sight + 10);
   }
 
-  /**
-   * The shake curve of the hold: |omega| against time, with the mean and the
-   * moment the string went.
-   *
-   * The trace grows while the archer holds and freezes on the shot, so the
-   * curve is being drawn as the hand is doing it rather than only afterwards.
-   */
-  private drawGraph(archer: Archer, lane: Lane): void {
-    const { graph } = lane;
-    graph.clear();
+  private impact(shot: ArcheryShot): void {
+    const { audio } = this;
+    audio?.play('knock', shot.ring / 10);
+    if (shot.ring >= 10) audio?.play('great');
+    else if (shot.ring >= 8) audio?.play('good');
+    else if (shot.ring === 0) audio?.play('aww');
+  }
 
-    const trace = this.shownTrace(archer);
-    const left = -lane.graphWidth / 2;
-    const bottom = GRAPH_TOP + GRAPH_HEIGHT;
+  private nameOf(id: number): string {
+    return session.players.find((player) => player.id === id)?.name ?? `P${id}`;
+  }
 
-    graph.fillStyle(0x171b24, 1);
-    graph.fillRect(left, GRAPH_TOP, lane.graphWidth, GRAPH_HEIGHT);
-    graph.lineStyle(2, 0x232838, 1);
-    graph.strokeRect(left, GRAPH_TOP, lane.graphWidth, GRAPH_HEIGHT);
-
-    if (trace.length === 0) {
-      lane.graphText.setText('당기면 곡선이 그려집니다');
+  protected draw(dt: number): void {
+    const { view, hud, state } = this;
+    if (!view || !hud) return;
+    view.render(state, dt);
+    if (!this.seated) {
+      this.showWaiting('휴대폰을 연결하면 바로 시작해');
       return;
     }
+    this.showWaiting(null);
 
-    const spanMs = Math.max(GRAPH_MIN_SPAN_MS, trace[trace.length - 1]?.atMs ?? 0);
-    const peak = Math.max(GRAPH_MIN_PEAK, ...trace.map((sample) => sample.rate));
-    const xFor = (atMs: number): number => left + (atMs / spanMs) * lane.graphWidth;
-    const yFor = (rate: number): number => bottom - (Math.min(rate, peak) / peak) * GRAPH_HEIGHT;
-
-    const shot = archer.phase === 'draw' ? null : archer.lastShot;
-    if (shot && shot.meanWobble > 0) {
-      graph.lineStyle(2, 0x98a0b3, 0.8);
-      graph.lineBetween(left, yFor(shot.meanWobble), left + lane.graphWidth, yFor(shot.meanWobble));
+    const results = state.phase === 'over' && this.overFor > FINISH_LOOK;
+    this.lanes?.hide(results);
+    if (results) {
+      this.results(hud, view);
+      return;
     }
+    for (const archer of state.archers) this.lanes?.show(this.laneOf(archer), view.portraits);
 
-    graph.lineStyle(3, lane.color, 1);
-    graph.beginPath();
-    trace.forEach((sample, index) => {
-      const x = xFor(sample.atMs);
-      const y = yFor(sample.rate);
-      if (index === 0) graph.moveTo(x, y);
-      else graph.lineTo(x, y);
-    });
-    graph.strokePath();
-
-    const last = trace[trace.length - 1];
-    if (shot && last) {
-      graph.lineStyle(3, 0xffa502, 1);
-      graph.lineBetween(xFor(last.atMs), GRAPH_TOP, xFor(last.atMs), bottom);
-    }
-
-    // The playhead ties the curve to the aim path on the face above it: the
-    // bump in the line and the lurch in the crosshair are the same instant.
-    if (shot) {
-      const headMs = this.replayMs(archer, trace);
-      graph.lineStyle(2, 0xf1f3f8, 0.6);
-      graph.lineBetween(xFor(headMs), GRAPH_TOP, xFor(headMs), bottom);
-    }
-
-    // One line: anything taller here is drawn past the bottom of the canvas.
-    // One line: anything taller here is drawn past the bottom of the canvas.
-    // It carries what the compact block above had to leave out.
-    lane.graphText.setText(
-      shot
-        ? `평균 ${shot.meanWobble.toFixed(1)}  놓을때 ${shot.wobble.toFixed(1)}°/s`
-        : `|ω| 0–${peak.toFixed(0)}°/s`,
+    const { config } = state;
+    const limit =
+      config.endSeconds > 0 && state.phase === 'shooting'
+        ? `남은 시간 ${Math.max(0, Math.ceil(config.endSeconds - state.endClock))}초`
+        : `한 엔드 ${config.arrowsPerEnd}발`;
+    if (state.phase === 'end_break') {
+      hud.banner(
+        `${state.end}엔드 끝`,
+        state.archers.map((a) => `${this.nameOf(a.id)} ${endTotal(a, state.end)}점`).join('  ·  '),
+      );
+    } else if (state.phase === 'over') hud.banner('경기 끝!');
+    else hud.banner(`${MODE_LABEL[this.archeryMode]}  ${state.end}/${config.ends}`, limit);
+    hud.hint(
+      state.archers.some((a) => !a.grip)
+        ? `활 든 자세로 ${config.nockStillSeconds.toFixed(1)}초만 멈춰. 그 자세가 조준 기준이야`
+        : state.archers.length > 1
+          ? null
+          : '기울여서 위아래 조준 · TRIGGER 누르면 당기고 놓으면 발사 · 덜 당기면 아래로 떨어져',
     );
   }
 
-  /** The hold being drawn now, or the one the last arrow was shot from. */
-  private shownTrace(archer: Archer): readonly ArcheryTraceSample[] {
-    if (archer.phase === 'draw') return archer.trace;
-    return archer.lastShot?.trace ?? [];
+  private laneOf(archer: Archer): LaneInfo {
+    const { state } = this;
+    const { config } = state;
+    const flying = this.view?.inFlight(archer.id) ?? null;
+    const shots = shotsThisEnd(archer, state.end).filter((s) => s !== flying);
+    const player = session.players.find((p) => p.id === archer.id);
+    const shot = flying ? null : archer.lastShot;
+    const practising = this.archeryMode === 'practice';
+    return {
+      id: archer.id,
+      key: avatarOf(archer.id),
+      name: player?.name ?? `P${archer.id}`,
+      color: player?.color ?? '#ffffff',
+      score: totalScore(archer) - (flying?.ring ?? 0),
+      arrows: Array.from({ length: config.arrowsPerEnd }, (_, i) => {
+        const s = shots[i];
+        return !s ? '' : s.timedOut ? '×' : s.ring === 0 ? 'M' : String(s.ring);
+      }),
+      status: this.statusOf(archer),
+      ask: !archer.present
+        ? '휴대폰 기다리는 중'
+        : archer.grip || state.phase !== 'shooting'
+          ? null
+          : archer.gripRejected
+            ? '폰을 세워서 잡아!'
+            : '활 든 자세로 멈춰!',
+      elevation: `앙각 ${signed(archer.elevationDeg)}°`,
+      draw: archer.phase === 'draw' ? archer.draw : 0,
+      tired: archer.phase === 'draw' && archer.announcedOverhold,
+      away: !archer.present,
+      practice: practising
+        ? {
+            live: `흔들림 ${archer.wobble.toFixed(1)}°/s  ·  버팀 ${(archer.phase === 'draw' ? archer.holdSeconds : (shot?.holdMs ?? 0) / 1000).toFixed(1)}초`,
+            last: shot
+              ? `지난 발 ${shot.ring === 0 ? '빗나감' : `${shot.ring}점`} · 앙각 ${signed(shot.elevationDeg)}° · 평균 ${shot.meanWobble.toFixed(1)} 놓을 때 ${shot.wobble.toFixed(1)}`
+              : '첫 발을 쏘면 여기에 남아',
+            trace: archer.phase === 'draw' ? archer.trace : (shot?.trace ?? []),
+            mean: shot?.meanWobble ?? 0,
+            shot: archer.phase !== 'draw' && shot !== null,
+            color: player?.color ?? '#ee3b24',
+          }
+        : null,
+    };
   }
 
-  /** Where the slow replay has got to, looping so a fault can be watched twice. */
-  private replayMs(archer: Archer, trace: readonly ArcheryTraceSample[]): number {
-    const span = trace[trace.length - 1]?.atMs ?? 0;
-    if (span <= 0) return 0;
-    return ((this.replaySeconds.get(archer.id) ?? 0) * 1000 * REPLAY_SPEED) % span;
-  }
-
-  /**
-   * Aim units to pixels on this lane's face.
-   *
-   * Clamped well outside the face but inside the column: a phone pointed at the
-   * ceiling reads 1.4 aim units, which unclamped would draw a crosshair over
-   * the neighbouring archer's target.
-   */
-  private facePoint(lane: Lane, x: number, y: number): { x: number; y: number } {
-    const scale = lane.radius / TARGET_RADIUS;
-    const limit = lane.radius * 1.5;
-    return { x: clampAbs(x * scale, limit), y: FACE_Y + clampAbs(y * scale, limit) };
-  }
-
-  /** What the game is waiting for, in one line, always. */
-  private statusLine(): string {
-    if (this.state.archers.length === 0) return '폰을 연결하세요 (?fake=1 로 키보드 사용)';
-    if (this.state.phase === 'over') return '경기 종료 — 10초 뒤 로비 (HOME: 지금)';
-    if (this.state.phase === 'end_break') {
-      return `${this.state.end}엔드 종료 — ${Math.max(0, this.state.breakTimer).toFixed(1)}초 뒤 다음 엔드`;
-    }
-    return this.state.archers.map((archer) => this.archerWaitLine(archer)).join('   ·   ');
-  }
-
-  private archerWaitLine(archer: Archer): string {
-    const name = this.lanes.get(archer.id)?.name ?? `P${archer.id}`;
-    if (!archer.present) return `${name} 연결 대기`;
+  private statusOf(archer: Archer): string {
+    if (!archer.present) return '연결 대기';
+    if (this.view?.inFlight(archer.id)) return '날아간다!';
     switch (archer.phase) {
       case 'nock':
-        if (!archer.nocked) return `${name} 멈춰 잡기 대기`;
-        return `${name} TRIGGER 당기기`;
+        return archer.nocked ? 'TRIGGER 꾹!' : '멈춰 잡기';
       case 'draw':
-        return `${name} 당기는 중 — 놓으면 발사`;
-      case 'score':
-        return `${name} ${archer.lastShot?.ring ?? 0}점`;
-      default:
-        return `${name} 엔드 종료`;
-    }
-  }
-
-  /**
-   * The big label, for the two things that stop the game: a phone that is not
-   * answering, and a phone that has never given the game a grip to measure
-   * against. Both are waits, not failures — the card and the grip survive.
-   */
-  private renderWaiting(): void {
-    if (this.state.phase === 'over') {
-      this.showWaiting(null);
-      return;
-    }
-    if (this.state.archers.length === 0) {
-      this.showWaiting('폰을 연결하세요\n연결되면 바로 시작합니다');
-      return;
-    }
-
-    const lines: string[] = [];
-    for (const archer of this.state.archers) {
-      const name = this.lanes.get(archer.id)?.name ?? `P${archer.id}`;
-      if (!archer.present) {
-        lines.push(`${name} 폰 연결 대기 중 — 점수와 기준 자세는 그대로입니다`);
-        continue;
+        return archer.announcedOverhold ? '팔 떨려! 얼른 놔' : archer.draw >= 1 ? '다 당겼어, 놓아!' : '당기는 중';
+      case 'score': {
+        const ring = archer.lastShot?.ring ?? 0;
+        return ring === 0 ? '빗나갔다' : `${ring}점!`;
       }
-      if (archer.grip) continue;
-      lines.push(
-        archer.gripRejected
-          ? `${name}: 폰을 세워서 잡으세요 — 오른쪽 모서리가 아래를 보면 앙각을 못 읽습니다`
-          : `${name}: 활을 든 자세로 ${this.state.config.nockStillSeconds.toFixed(1)}초만 멈추세요 (그 자세가 기준이 됩니다)`,
-      );
+      default:
+        return '이번 엔드 끝';
     }
-
-    this.showWaiting(lines.length === 0 ? null : lines.join('\n'));
   }
 
-  private renderBanner(): void {
-    if (this.state.phase === 'end_break') {
-      const line = this.state.archers
-        .map(
-          (archer) =>
-            `${this.lanes.get(archer.id)?.name ?? `P${archer.id}`} ` +
-            `${endTotal(archer, this.state.end)}점`,
-        )
-        .join('   ');
-      this.bannerText.setText(`${this.state.end}엔드 종료\n${line}`).setVisible(true);
-      return;
-    }
-    if (this.state.phase !== 'over') {
-      this.bannerText.setVisible(false);
-      return;
-    }
-
-    const [best, second] = standings(this.state);
+  private results(hud: TableHud, view: ArcheryView): void {
+    const order = standings(this.state);
+    const best = order[0];
     if (!best) {
-      this.bannerText.setText('경기 종료').setVisible(true);
+      hud.showResults('경기 끝', [], view.portraits);
       return;
     }
-    const name = this.lanes.get(best.id)?.name ?? `P${best.id}`;
-    const perfect = maxScore(this.state.config);
-    // One archer has nobody to beat, and a draw is not a win. Announcing one
-    // anyway is how a match ends with the wrong name on the screen.
-    const headline =
-      second === undefined
-        ? `${totalScore(best)} / ${perfect}점`
-        : totalScore(second) === totalScore(best)
-          ? `동점 — ${totalScore(best)} / ${perfect}점`
-          : `${name} 우승 — ${totalScore(best)} / ${perfect}점`;
-    this.bannerText.setText(`경기 종료\n${headline}`).setVisible(true);
+    const top = totalScore(best);
+    const tied = order.length > 1 && totalScore(order[1]!) === top;
+    const title = order.length === 1 ? `${top} / ${maxScore(this.state.config)}점` : tied ? '동점!' : `${this.nameOf(best.id)} 우승!`;
+    hud.hint(null);
+    hud.showResults(
+      title,
+      order.map((archer) => ({
+        id: archer.id,
+        key: avatarOf(archer.id),
+        name: this.nameOf(archer.id),
+        color: session.players.find((p) => p.id === archer.id)?.color ?? '#ffffff',
+        main: `${totalScore(archer)}점`,
+        sub: `10점 ${archer.shots.filter((s) => s.ring === 10).length}번 · 만점 ${maxScore(this.state.config)}`,
+        place: 1 + order.filter((other) => totalScore(other) > totalScore(archer)).length,
+      })),
+      view.portraits,
+    );
   }
-}
 
-function clampAbs(value: number, limit: number): number {
-  return Math.min(limit, Math.max(-limit, value));
-}
-
-/** The sample nearest a point in the hold, for the replay head. */
-function traceAt(
-  trace: readonly ArcheryTraceSample[],
-  atMs: number,
-): ArcheryTraceSample | undefined {
-  let found = trace[0];
-  for (const sample of trace) {
-    if (sample.atMs > atMs) break;
-    found = sample;
+  protected phoneView(player: SessionPlayer): ControllerView {
+    const archer = this.state.archers.find((a) => a.id === player.id);
+    const base = { pad: 'action', hold: 'remote', accent: player.color } as const;
+    const idle = { A: ' ', B: ' ', MINUS: ' ', PLUS: ' ' };
+    if (this.state.phase === 'over') {
+      return {
+        ...base,
+        labels: { ...idle, A: '다시', TRIGGER: ' ' },
+        headline: archer ? `${totalScore(archer)}점` : '끝',
+        detail: 'A 한 번 더 · HOME 로비',
+      };
+    }
+    if (!archer) return { ...base, labels: { ...idle, TRIGGER: ' ' }, headline: '구경 중', detail: '다음 판부터 참가' };
+    return {
+      ...base,
+      labels: { ...idle, TRIGGER: archer.phase === 'draw' ? '놓으면 발사' : '당기기' },
+      headline: `${totalScore(archer) - (this.view?.inFlight(archer.id)?.ring ?? 0)}점`,
+      detail: this.state.phase === 'end_break' ? '잠깐 쉬고 다음 엔드' : this.statusOf(archer),
+    };
   }
-  return found;
+
+  protected applyMute(muted: boolean): void {
+    this.audio?.setMuted(muted);
+  }
+
+  protected dispose(): void {
+    this.audio?.dispose();
+    this.view?.dispose();
+    this.lanes?.dispose();
+    this.hud?.dispose();
+    this.audio = null;
+    this.view = null;
+    this.lanes = null;
+    this.hud = null;
+    this.pendingRelease.clear();
+  }
+
+  override debugState(): unknown {
+    return {
+      scene: 'archery',
+      mode: this.mode,
+      phase: this.state.phase,
+      end: this.state.end,
+      archers: this.state.archers.map((a) => ({
+        id: a.id,
+        phase: a.phase,
+        score: totalScore(a),
+        elevationDeg: a.elevationDeg,
+        draw: a.draw,
+        grip: a.grip !== null,
+      })),
+      view: this.view?.stats() ?? null,
+    };
+  }
 }
