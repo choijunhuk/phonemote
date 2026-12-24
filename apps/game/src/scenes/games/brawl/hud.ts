@@ -68,7 +68,7 @@ export function playerLabel(seat: number, cpu: boolean): string {
   return cpu ? 'CPU' : `P${seat + 1}`;
 }
 
-function el(className: string, parent?: HTMLElement, text?: string): HTMLDivElement {
+export function el(className: string, parent?: HTMLElement, text?: string): HTMLDivElement {
   const node = document.createElement('div');
   node.className = className;
   if (text !== undefined) node.textContent = text;
@@ -76,21 +76,21 @@ function el(className: string, parent?: HTMLElement, text?: string): HTMLDivElem
   return node;
 }
 
-function setText(node: HTMLElement, text: string): void {
+export function setText(node: HTMLElement, text: string): void {
   if (node.textContent !== text) node.textContent = text;
 }
 
 // Assigning `hidden` rewrites the attribute even when nothing changes.
-function setHidden(node: HTMLElement, hidden: boolean): void {
+export function setHidden(node: HTMLElement, hidden: boolean): void {
   if (node.hidden !== hidden) node.hidden = hidden;
 }
 
-function setFlag(node: HTMLElement, name: string, on: boolean): void {
+export function setFlag(node: HTMLElement, name: string, on: boolean): void {
   if (node.hasAttribute(name) !== on) node.toggleAttribute(name, on);
 }
 
 /** A portrait that shows the fighter's initial until (unless) its picture arrives. */
-function portrait(parent: HTMLElement, key: FighterKey): (url: string | undefined) => void {
+export function portrait(parent: HTMLElement, key: FighterKey): (url: string | undefined) => void {
   const box = el('bh-portrait', parent);
   el('bh-initial', box, ROSTER[key].name.slice(0, 1));
   const img = document.createElement('img');
