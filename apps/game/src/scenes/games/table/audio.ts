@@ -53,6 +53,11 @@ const SOUNDS = {
     s.tone(g, 'sine', { from: 140, to: 55, length: 0.09, gain: 0.12 + 0.3 * k });
     s.hiss(g, 'lowpass', { from: 900, to: 150, length: 0.09, gain: 0.12 + 0.3 * k });
   },
+  /** Something soft and wet, quiet enough to hear twenty of. */
+  squish: (s, g) => {
+    s.tone(g, 'sine', { from: 260, to: 520, length: 0.05, gain: 0.09 });
+    s.hiss(g, 'bandpass', { from: 1400, to: 600, length: 0.05, gain: 0.07 });
+  },
   pop: (s, g) => {
     s.tone(g, 'sine', { from: 420, to: 1100, length: 0.07, gain: 0.3 });
   },
