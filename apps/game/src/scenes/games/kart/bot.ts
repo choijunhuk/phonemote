@@ -1,5 +1,5 @@
 import { DRIVERS } from './drivers.js';
-import { locate, sampleAt, trackOf, wrapAngle, type Track } from './track.js';
+import { locate, sampleAt, trackOf, wrapAngle, type Location, type Track } from './track.js';
 import { NO_KART_INPUT, type Kart, type KartInput, type RaceState } from './types.js';
 
 /**
@@ -18,7 +18,6 @@ export interface DriverBot {
   slow: number;
   backing: number;
   held: number;
-  drifting: boolean;
 }
 
 export function createDriverBot(id: number, seed: number, level: number): DriverBot {
@@ -32,7 +31,6 @@ export function createDriverBot(id: number, seed: number, level: number): Driver
     slow: 0,
     backing: 0,
     held: 0,
-    drifting: false,
   };
   bot.lane = (random(bot) - 0.5) * 3;
   return bot;
@@ -89,6 +87,9 @@ export function driveInput(bot: DriverBot, state: RaceState): KartInput {
   const bend = turnAhead(track, here.index, 0, 28);
   const room = target.width / 2 - 1.6;
   let lane = clamp(bend * 4 + bot.lane * (1 - Math.min(1, Math.abs(bend))), -room, room);
+  // Empty-handed: go through a box that is still there, not the one just taken.
+  if (!kart.item && kart.rolling === 0) lane = aimBox(state, track, kart, here, lane, room);
+  if (kart.drift !== 0) lane *= 0.4;
   lane = avoidJelly(state, kart, here.heading, lane, room);
 
   const tx = target.x - Math.cos(target.heading) * lane;
@@ -101,28 +102,51 @@ export function driveInput(bot: DriverBot, state: RaceState): KartInput {
 
   const corner = turnAhead(track, here.index, 2, 30);
   let drift: boolean;
+  // How far off the middle, towards the side being drifted to.
+  const inward = (dir: number): number => here.offset * dir;
   if (kart.drift !== 0) {
     bot.held += 1;
-    const left = turnAhead(track, here.index, 0, 22) * kart.drift;
-    const wall = here.offset * kart.drift > here.width / 2 - 1.3;
-    drift = left > 0.3 && !wall && bot.held < 200;
+    // Hold it while there is corner left, and at least long enough to pay.
+    const left = turnAhead(track, here.index, 0, 30) * kart.drift;
+    const wall = Math.abs(inward(kart.drift)) > here.width / 2 - 0.75;
+    drift = !wall && (bot.held < 84 ? left > -0.2 : left > 0.25) && bot.held < 240;
     // The path turns at turn * (0.85 + 0.5 * tight): ask for the tightness the line needs.
     const spec = DRIVERS[kart.key];
     const need = (err * kart.drift * 2.8) / spec.turn;
-    steer = clamp((need - 0.85) / 0.5, -1, 1) * kart.drift;
-    bot.drifting = drift;
+    // Running out of road on the inside: counter-steer and keep sliding.
+    const crowded = inward(kart.drift) > here.width / 2 - 2.2;
+    steer = (crowded ? -1 : clamp((need - 0.85) / 0.5, -1, 1)) * kart.drift;
   } else {
     bot.held = 0;
-    const wanted = bot.drifts && Math.abs(corner) > 1.35 - bot.level * 0.4 && speed > 15 && Math.sign(steer) === Math.sign(corner);
-    if (wanted && Math.abs(steer) > 0.32) bot.drifting = true;
-    drift = bot.drifting && wanted;
-    if (!wanted) bot.drifting = false;
+    const dir = Math.sign(corner);
+    drift =
+      bot.drifts &&
+      Math.abs(corner) > 1.3 - bot.level * 0.4 &&
+      turnAhead(track, here.index, 0, 22) * dir > 0.6 &&
+      speed > 15 &&
+      Math.sign(steer) === dir &&
+      Math.abs(steer) > 0.32 &&
+      inward(dir) < here.width / 2 - 2.2;
   }
 
   const brake = kart.drift === 0 && !drift && speed > 17 && Math.abs(err) > 0.75;
   const straight = Math.abs(turnAhead(track, here.index, 0, 40)) < 0.5;
   const boost = kart.boosters > 0 && kart.boost === 0 && straight && random(bot) < 0.05 + bot.level * 0.1;
   return { steer, brake, drift, boost: boost || state.raceTick === 4 + Math.round((1 - bot.level) * 14), item: useNow(bot, state, kart, straight) };
+}
+
+function aimBox(state: RaceState, track: Track, kart: Kart, here: Location, lane: number, room: number): number {
+  let best = lane;
+  let cost = Infinity;
+  for (const box of state.boxes) {
+    if (box.gone > 0 || Math.abs(box.y - kart.y) > 2) continue;
+    const there = locate(track, box.x, box.z, -1);
+    const ahead = ((there.at - here.at + 1) % 1) * track.length;
+    if (ahead > 35 || Math.abs(there.offset - lane) >= cost) continue;
+    cost = Math.abs(there.offset - lane);
+    best = clamp(there.offset, -room, room);
+  }
+  return best;
 }
 
 function avoidJelly(state: RaceState, kart: Kart, heading: number, lane: number, room: number): number {
