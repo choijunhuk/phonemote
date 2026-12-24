@@ -9,7 +9,6 @@ import { GAMES_INFO, PartyHud, type Line } from './party/hud.js';
 import { createParty, leave, skipIntro, stepParty } from './party/rules.js';
 import {
   GAME_KEYS,
-  NO_INPUT,
   SEATS,
   TICK_HZ,
   type PartyConfig,
@@ -300,9 +299,16 @@ export class Party extends ArcadeScene {
     const inputs = new Map<number, PartyInput>();
     for (const runner of state.runners) {
       const seat = this.seats.get(runner.id);
-      const bot = this.bots.get(runner.id);
-      if (seat && this.drives(seat)) inputs.set(runner.id, this.inputOf(runner.id));
-      else inputs.set(runner.id, bot ? thinkParty(bot, state) : NO_INPUT);
+      if (!runner.cpu && seat && this.drives(seat)) {
+        inputs.set(runner.id, this.inputOf(runner.id));
+        continue;
+      }
+      let bot = this.bots.get(runner.id);
+      if (!bot) {
+        bot = createPartyBot(runner.id, state.seed ^ runner.id, STANDIN_LEVEL);
+        this.bots.set(runner.id, bot);
+      }
+      inputs.set(runner.id, thinkParty(bot, state));
     }
     const before = state.phase;
     const events = stepParty(state, inputs);
@@ -470,8 +476,8 @@ export class Party extends ArcadeScene {
     const game = state.game;
     return state.runners.map((runner) => {
       const holding = game.key === 'bomb' && game.bombs.some((bomb) => bomb.holder === runner.id);
-      const spare = game.key === 'rope' && game.spare?.includes(runner.id);
-      const count = spare ? '목숨 2' : game.key === 'coins' ? `동전 ${runner.count}` : game.key === 'paint' ? `${runner.count}칸` : null;
+      const lives = game.key === 'rope' ? (game.spare?.includes(runner.id) ? '목숨 2' : '목숨 1') : null;
+      const count = lives ?? (game.key === 'coins' ? `동전 ${runner.count}` : game.key === 'paint' ? `${runner.count}칸` : null);
       return {
         id: runner.id,
         key: runner.key,
@@ -590,9 +596,11 @@ export class Party extends ArcadeScene {
         detail: state.mode === 'practice' ? '한 번 더 간다' : `+${me.won}점 · ${standing}`,
       };
     }
+    if (me.cpu) return { ...base, labels, headline: 'CPU가 대신 하는 중', detail: '다음 판부터 다시 참가' };
     if (me.out) return { ...base, labels, headline: '아웃! 구경 중', detail: `다음 라운드에 다시 · ${standing}` };
     const bomb = state.game.key === 'bomb' && state.game.bombs.some((other) => other.holder === me.id);
-    const count = game === 'coins' ? `동전 ${me.count}` : game === 'paint' ? `${me.count}칸` : GAMES_INFO[game].name;
+    const lives = state.game.key === 'rope' ? (state.game.spare?.includes(me.id) ? '목숨 2' : '목숨 1') : null;
+    const count = game === 'coins' ? `동전 ${me.count}` : game === 'paint' ? `${me.count}칸` : (lives ?? GAMES_INFO[game].name);
     return { ...base, labels, headline: bomb ? '폭탄! 떠넘겨!' : count, detail: standing, ...prompt };
   }
 

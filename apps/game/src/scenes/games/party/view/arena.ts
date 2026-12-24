@@ -23,7 +23,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { paint } from '../../brawl/view/stage.js';
 import { dice } from '../../kart/view/build.js';
 import type { ToyWorld } from '../../table/world.js';
-import { CELL_SIZE, TILE_SIZE, TRAY, type PartyGameKey, type PartyState } from '../types.js';
+import { CELL_SIZE, SEATS, TILE_SIZE, TRAY, type PartyGameKey, type PartyState } from '../types.js';
 
 /**
  * The biscuit tin every game is played in, the desk round it, and the six
@@ -183,10 +183,6 @@ export function tilesFloor(state: PartyState): Floor {
   const game = state.game;
   if (game.key !== 'tiles') return { group, update: () => {} };
   const tiles = game.tiles;
-  // Which way the hexagons point is the rules' business: neighbours in a row
-  // along x means a corner towards the camera, along z a flat side.
-  const alongX = tiles.some((a) => tiles.some((b) => Math.abs(a.z - b.z) < 0.01 && Math.abs(Math.abs(a.x - b.x) - Math.sqrt(3) * TILE_SIZE) < 0.05));
-  const turn = alongX ? 0 : Math.PI / 6;
   const biscuit = new CylinderGeometry(TILE_SIZE * 0.95, TILE_SIZE * 0.88, 0.5, 6);
   const dot = new CircleGeometry(TILE_SIZE * 0.45, 6);
   const mesh = new InstancedMesh(biscuit, standard('#ffffff', 0.6), tiles.length);
@@ -194,6 +190,8 @@ export function tilesFloor(state: PartyState): Floor {
   group.add(mesh, icing);
   /** Seconds since each one broke, or -1. */
   const fallen = tiles.map(() => -1);
+  const left = tiles.map((tile) => tile.left);
+  const worn = tiles.map(() => 0);
   return {
     group,
     update(now, time, dt) {
@@ -203,25 +201,30 @@ export function tilesFloor(state: PartyState): Floor {
         if (tile.mood !== 'gone') fallen[i] = -1;
         const t = fallen[i]!;
         if (t >= 0) fallen[i] = t + dt;
-        const shaking = tile.mood === 'shaking';
+        // Frames run faster than ticks: a worn tile stays lit for a few.
+        worn[i] = tile.left < left[i]! ? 0.12 : Math.max(0, worn[i]! - dt);
+        left[i] = tile.left;
+        const cracked = tile.mood === 'shaking';
+        const shaking = cracked && worn[i]! > 0;
         const jx = shaking ? Math.sin(time * 55 + i) * 0.07 : 0;
         const jz = shaking ? Math.cos(time * 47 + i * 3) * 0.07 : 0;
         const y = t >= 0 ? -0.25 - 9 * t * t : -0.25 - (shaking ? 0.06 : 0);
         const size = t >= 0 ? Math.max(0, 1 - t * 1.1) : 1;
         dummy.position.set(tile.x + jx, y, tile.z + jz);
-        dummy.rotation.set(t > 0 ? t * ((i % 5) - 2) : 0, turn, t > 0 ? t * ((i % 3) - 1) * 2 : 0);
+        dummy.rotation.set(t > 0 ? t * ((i % 5) - 2) : 0, 0, t > 0 ? t * ((i % 3) - 1) * 2 : 0);
         dummy.scale.setScalar(size);
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
         // Turns red and warm before it goes.
         tint.set(COLORS_TILE[(i * 7) % COLORS_TILE.length]!);
+        if (cracked) tint.lerp(new Color('#7a3a1e'), 0.35);
         if (shaking) tint.lerp(new Color('#ff3b30'), 0.55 + 0.45 * Math.sin(time * 18));
         mesh.setColorAt(i, tint);
         dummy.position.y = y + 0.26;
-        dummy.rotation.set(-Math.PI / 2, 0, turn + Math.PI / 6);
+        dummy.rotation.set(-Math.PI / 2, 0, Math.PI / 6);
         dummy.updateMatrix();
         icing.setMatrixAt(i, dummy.matrix);
-        tint.set(shaking ? '#ffd0c8' : ['#fff4dc', '#ff9ecb', '#8a4b2a', '#fff4dc', '#ffe45c'][(i * 3) % 5]!);
+        tint.set(cracked ? '#5a2a18' : ['#fff4dc', '#ff9ecb', '#8a4b2a', '#fff4dc', '#ffe45c'][(i * 3) % 5]!);
         icing.setColorAt(i, tint);
       });
       for (const each of [mesh, icing]) {
@@ -322,6 +325,14 @@ export function ropeFloor(state: PartyState): Floor {
   knob.position.y = 2.6;
   group.add(post, knob);
 
+  const halos = new InstancedMesh(
+    new TorusGeometry(1.4, 0.07, 8, 40),
+    new MeshBasicMaterial({ color: '#ffffff', toneMapped: false }),
+    SEATS,
+  );
+  halos.count = 0;
+  halos.frustumCulled = false;
+  group.add(halos);
   const bars: Array<{ arm: Group; ghosts: Mesh[]; height: number }> = [];
   const marks = paint(1024, 64, (g) => {
     g.fillStyle = '#ffd24a';
@@ -356,6 +367,7 @@ export function ropeFloor(state: PartyState): Floor {
       return ghost;
     });
     arm.position.y = height;
+    arm.traverse((node) => (node.castShadow = true));
     group.add(arm);
     for (const ghost of ghosts) ghost.position.y = height;
     const view = { arm, ghosts, height };
@@ -368,21 +380,46 @@ export function ropeFloor(state: PartyState): Floor {
     update(now) {
       if (now.game.key !== 'rope') return;
       // Bars come and go: each of ours serves whichever of theirs has its height.
+      const spare = now.game.spare ?? [];
+      let n = 0;
+      for (const runner of now.runners) {
+        if (runner.out || !spare.includes(runner.id)) continue;
+        dummy.position.set(runner.x, 0.14, runner.z);
+        dummy.rotation.set(Math.PI / 2, 0, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        halos.setMatrixAt(n++, dummy.matrix);
+      }
+      halos.count = n;
+      halos.instanceMatrix.needsUpdate = true;
       const used = new Set<(typeof bars)[number]>();
       now.game.bars.forEach((bar) => {
         let view = bars.find((other) => !used.has(other) && other.height === bar.height);
         if (!view) view = addBar(bar.length, bar.height);
         used.add(view);
         view.arm.rotation.y = -bar.angle;
-        view.arm.visible = !((bar as { ghost?: number }).ghost ?? 0) || Math.floor((bar as { ghost?: number }).ghost! / 8) % 2 === 0;
+        view.arm.visible = true;
+        const faint = (bar.ghost ?? 0) > 0;
+        view.arm.traverse((node) => {
+          if (!(node instanceof Mesh)) return;
+          const material = node.material as MeshStandardMaterial;
+          if (material.transparent !== faint) material.needsUpdate = true;
+          material.transparent = faint;
+          material.opacity = faint ? 0.3 : 1;
+        });
         view.ghosts.forEach((ghost, k) => (ghost.rotation.y = -(bar.angle - bar.speed * (k + 1) * 3)));
       });
       for (const view of bars) {
         if (!used.has(view)) view.arm.visible = false;
-        for (const ghost of view.ghosts) ghost.visible = view.arm.visible;
+        for (const ghost of view.ghosts) ghost.visible = view.arm.visible && view.arm.position.y > 0 && !faintBar(now, view.height);
       }
     },
   };
+}
+
+/** No trail behind a bar that is not biting yet. */
+function faintBar(state: PartyState, height: number): boolean {
+  return state.game.key === 'rope' && state.game.bars.some((bar) => bar.height === height && (bar.ghost ?? 0) > 0);
 }
 
 /** A clay ring that crumbles from the edge. */
@@ -451,7 +488,7 @@ export function sumoFloor(state: PartyState): Floor {
       rope.scale.set(radius, radius, 1);
       warn.scale.set(radius, radius, 1);
       // Flashes over exactly what is about to go.
-      const { warn: left, next: after } = now.game as { warn?: number; next?: number };
+      const { warn: left, next: after } = now.game;
       const about = (left ?? 0) > 0;
       (warn.material as MeshBasicMaterial).opacity = about && Math.sin(time * 16) > 0 ? 0.75 : 0.1;
       const inner = about ? Math.max(0.1, (after ?? radius) / radius) : 0.93;
