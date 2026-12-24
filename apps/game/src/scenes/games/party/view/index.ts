@@ -17,7 +17,7 @@ import type { Actor } from '../../table/actor.js';
 import { LOOKS } from '../../table/room.js';
 import { ToyWorld } from '../../table/world.js';
 import { TRAY, type PartyEvent, type PartyState, type Runner } from '../types.js';
-import { Coins, RIM, WALL, buildTin, floorFor, plainFloor, type Floor } from './arena.js';
+import { Coins, DEPTH, RIM, WALL, buildTin, floorFor, plainFloor, type Floor } from './arena.js';
 
 /**
  * Desk Party, drawn. Reads the rules' state and the events of each tick, and
@@ -82,6 +82,8 @@ export class PartyView {
   private podium: Group | null = null;
   private mode: 'select' | 'play' | 'podium' = 'select';
   private since = 0;
+  /** Seconds since the round was decided. */
+  private decided = 0;
   private out = 0;
   private sparks = 0;
 
@@ -361,10 +363,28 @@ export class PartyView {
     }
   }
 
-  private bodyOf(runner: Runner, body: Body, alpha: number, dt: number, state: PartyState): void {
+  /** The round's best, on the desk in front of the tin while the points count up. */
+  private bow(state: PartyState): readonly Runner[] {
+    if (state.phase !== 'scored' || state.mode === 'practice' || this.decided < BOW_AFTER) return [];
+    return state.runners.filter((runner) => runner.place === 1);
+  }
+
+  private bodyOf(runner: Runner, body: Body, alpha: number, dt: number, state: PartyState, best: readonly Runner[]): void {
     const { actor, from, to, fling } = body;
     const at = actor.group.position;
     if (actor.ring) actor.ring.visible = true;
+    const bow = best.indexOf(runner);
+    if (bow >= 0) {
+      const spot = bowSpot(bow, best.length);
+      const t = Math.min(1, (this.decided - BOW_AFTER - bow * 0.04) / 0.4);
+      // Up out of sight and down in front, rather than through the tin.
+      at.set(spot.x, spot.y + 9 * (1 - Math.max(0, t)) ** 2, spot.z);
+      actor.pose = null;
+      actor.air = t < 1;
+      actor.act = t < 1 ? 'fall' : 'cheer';
+      actor.yaw = -90;
+      return;
+    }
     if (fling) {
       fling.t += dt;
       fling.vy -= 26 * dt;
@@ -520,14 +540,17 @@ export class PartyView {
     const { world } = this;
     this.since += dt;
     if (this.mode === 'play' && state) {
+      this.decided = state.phase === 'scored' ? this.decided + dt : 0;
+      const best = this.bow(state);
       for (const runner of state.runners) {
         const body = this.bodies.get(runner.id);
-        if (body) this.bodyOf(runner, body, state.phase === 'play' ? alpha : 1, dt, state);
+        if (body) this.bodyOf(runner, body, state.phase === 'play' ? alpha : 1, dt, state, best);
       }
       this.floor?.update(state, world.time, dt);
       this.coins.update(state, world.time, alpha);
       this.drawBombs(state, dt);
-      this.follow(state, dt);
+      if (best.length > 0) this.closeUp(best.length, dt);
+      else this.follow(state, dt);
     } else {
       const drop = Math.min(1, dt * 9);
       for (const body of this.bodies.values()) {
@@ -546,10 +569,17 @@ export class PartyView {
     world.render(dt);
   }
 
+  /** The best of the round, left of the table of points. */
+  private closeUp(count: number, dt: number): void {
+    const distance = Math.max(11, Math.min(BOW_ROW, count) * 3);
+    const x = distance * 0.17;
+    const z = bowSpot(0, count).z;
+    this.world.aim([x, -DEPTH + 4.4, z + distance], [x, -DEPTH + 1.7, z], this.decided < BOW_AFTER + 0.1 ? 0 : 3, dt, FOV);
+  }
+
   /** Everybody who is still in, as large as they can be. */
   private follow(state: PartyState, dt: number): void {
-    let alive = state.runners.filter((runner) => !runner.out);
-    if (state.phase === 'scored') alive = state.runners.filter((runner) => runner.place === 1 && !runner.out);
+    const alive = state.runners.filter((runner) => !runner.out);
     let x = 0;
     let z = 0;
     for (const runner of alive) {
@@ -560,7 +590,7 @@ export class PartyView {
     for (const runner of alive) reach = Math.max(reach, Math.hypot(runner.x - x, runner.z - z) + 1);
     // How much of the tray the picture holds: all of it until the field thins.
     const thin = state.runners.length > 1 ? alive.length / state.runners.length : 1;
-    const floor = state.phase === 'scored' ? 4.5 : state.game.key === 'paint' || state.game.key === 'coins' || thin > 0.6 ? TRAY : 6;
+    const floor = state.game.key === 'paint' || state.game.key === 'coins' || thin > 0.6 ? TRAY : 6;
     reach = Math.min(TRAY, Math.max(floor, reach));
     if (state.phase === 'intro' || state.phase === 'count') reach = TRAY;
     const pull = 1 - reach / TRAY;
@@ -571,8 +601,6 @@ export class PartyView {
     const flat = Math.cos(PITCH) * distance;
     // The cards take the bottom of the screen: the floor has to sit above them.
     const back = 1 + reach * 0.21;
-    // The table of points takes the right: the winner stands left of it.
-    if (state.phase === 'scored' && state.mode !== 'practice') x += distance * 0.24;
     this.world.aim([x + Math.sin(turn) * flat, Math.sin(PITCH) * distance, z + back + Math.cos(turn) * flat], [x, 0, z + back], 2.6, dt, FOV);
   }
 
@@ -594,6 +622,14 @@ export class PartyView {
 
 /** Toys are drawn a little over their size in the rules: ten of them are small. */
 const TOY = 2.15;
+/** Seconds from the end of a round to its best stepping forward, with the table of points. */
+const BOW_AFTER = 0.8;
+const BOW_ROW = 5;
+function bowSpot(i: number, count: number): Spot {
+  const row = Math.floor(i / BOW_ROW);
+  const inRow = Math.min(BOW_ROW, count - row * BOW_ROW);
+  return { x: ((i % BOW_ROW) - (inRow - 1) / 2) * 2.1, y: -DEPTH, z: WALL + 4.4 - row * 2.2 };
+}
 /** Below this a falling toy is gone from sight. */
 const DEPTH_OUT = 5.5;
 const RED = new Color('#ff2a18');

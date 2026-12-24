@@ -131,6 +131,8 @@ function clutter(world: ToyWorld): void {
     -DEPTH + up,
     Math.sin(angle) * radius,
   ];
+  /** Where the best of a round take their bow: nothing may stand there. */
+  const stage = (angle: number, radius: number): boolean => Math.sin(angle) > 0 && Math.abs(Math.cos(angle) * radius) < 7.5;
   world.pile((pile) => {
     // Pencils lying about.
     for (const [angle, radius, color] of [[2.6, 17, '#ffc61a'], [0.5, 18, '#2ed573'], [3.9, 21, '#3fb6ff'], [5.6, 19, '#ee3b24'], [1.9, 20, '#a55eea']] as const) {
@@ -147,6 +149,7 @@ function clutter(world: ToyWorld): void {
     for (let i = 0; i < 18; i++) {
       const angle = i * 2.399 + 0.3;
       const radius = 14.2 + roll() * 9;
+      if (stage(angle, radius)) continue;
       const color = ['#fff4dc', '#ff4757', '#3742fa', '#2ed573', '#ffc61a', '#18dcff'][i % 6]!;
       if (i % 3 === 0) pile.add(new SphereGeometry(0.55, 16, 12), color, at(angle, radius, 0.55));
       else if (i % 3 === 1) pile.add(new RoundedBoxGeometry(2.2, 1, 1.3, 3, 0.25), color, at(angle, radius, 0.5), [0, roll() * 3, 0]);
@@ -160,7 +163,9 @@ function clutter(world: ToyWorld): void {
     // Sticky notes.
     for (let i = 0; i < 9; i++) {
       const color = ['#ffe45c', '#ff9ecb', '#9be7ff', '#b7f28a'][i % 4]!;
-      pile.add(new BoxGeometry(3.2, 0.12, 3.2), color, at(i * 0.83 + 1.1, 15 + roll() * 12, 0.08 + i * 0.004), [0, roll() * 3, 0]);
+      const radius = 15 + roll() * 12;
+      if (stage(i * 0.83 + 1.1, radius)) continue;
+      pile.add(new BoxGeometry(3.2, 0.12, 3.2), color, at(i * 0.83 + 1.1, radius, 0.08 + i * 0.004), [0, roll() * 3, 0]);
     }
     // A mug of something, a stack of books and a tape roll, behind.
     pile.add(new CylinderGeometry(2.6, 2.4, 6, 32, 1, true), '#ffffff', at(4.15, 17, 3));

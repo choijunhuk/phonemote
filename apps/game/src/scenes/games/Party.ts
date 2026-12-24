@@ -472,13 +472,15 @@ export class Party extends ArcadeScene {
       const holding = game.key === 'bomb' && game.bombs.some((bomb) => bomb.holder === runner.id);
       const spare = game.key === 'rope' && game.spare?.includes(runner.id);
       const count = spare ? '목숨 2' : game.key === 'coins' ? `동전 ${runner.count}` : game.key === 'paint' ? `${runner.count}칸` : null;
+      const doing = runner.out ? '아웃' : holding ? '폭탄!' : (count ?? '생존');
       return {
         id: runner.id,
         key: runner.key,
         name: runner.cpu ? 'CPU' : `P${runner.id}`,
         color: this.seats.get(runner.id)?.color ?? '#c8d3e6',
-        main: state.mode === 'practice' ? ROSTER[runner.key].name : `${runner.total}점`,
-        sub: runner.out ? '아웃' : holding ? '폭탄!' : (count ?? '생존'),
+        // Nothing is scored in practice, so how it is going takes the big line.
+        main: state.mode === 'practice' ? doing : `${runner.total}점`,
+        sub: state.mode === 'practice' ? ROSTER[runner.key].name : doing,
         active: holding || (!runner.cpu && !runner.out),
         out: runner.out,
       };

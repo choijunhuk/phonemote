@@ -41,6 +41,13 @@
   font-size: calc(var(--u) * 2.2);
 }
 
+/* The far side of the floor is top middle, and toys stand there. */
+.tb.pt-tb[data-corner] .tb-top {
+  left: calc(var(--u) * 3);
+  align-items: flex-start;
+  translate: 0;
+}
+
 .pt {
   position: absolute;
   inset: 0;

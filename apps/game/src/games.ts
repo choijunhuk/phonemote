@@ -193,6 +193,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'party',
     title: 'Desk Party',
+    name: '책상 파티',
     blurb: '열 명까지, 책상 위 미니게임 대잔치',
     category: 'party',
     calibration: false,

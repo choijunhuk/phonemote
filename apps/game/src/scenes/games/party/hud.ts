@@ -63,7 +63,7 @@ export class PartyHud {
   private cast = '';
   private lines: LineView[] = [];
 
-  constructor(box: HTMLElement) {
+  constructor(private readonly box: HTMLElement) {
     box.classList.add('pt-tb');
     this.root = el('pt', box);
   }
@@ -71,6 +71,7 @@ export class PartyHud {
   private show(cast: string): boolean {
     if (cast === this.cast) return false;
     this.cast = cast;
+    setFlag(this.box, 'data-corner', !cast.startsWith('select'));
     this.lines = [];
     this.root.replaceChildren();
     return true;
