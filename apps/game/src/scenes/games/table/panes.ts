@@ -20,6 +20,8 @@ export class PaneCamera {
   rect: Rect = { x: 0, y: 0, w: 1, h: 1 };
   /** Where this pane's shadows are: x, z and how far each way. */
   lit: [number, number, number] = [0, 0, 14];
+  /** Called before this pane is drawn: show what belongs to it alone. */
+  before: () => void = () => {};
   private readonly eye = new Vector3();
   private readonly target = new Vector3();
   private placed = false;

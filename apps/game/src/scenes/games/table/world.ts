@@ -267,6 +267,7 @@ export class ToyWorld {
       const bottom = (1 - y - h) * height;
       renderer.setViewport(x * width, bottom, w * width, h * height);
       renderer.setScissor(x * width, bottom, w * width, h * height);
+      pane.before();
       this.light(...pane.lit);
       renderer.render(this.scene, pane.frame(dt, (w * width) / (h * height)));
     }
