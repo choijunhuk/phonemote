@@ -1,15 +1,10 @@
-import Phaser from 'phaser';
 import { PLAYER_PALETTE, session, type ControllerView, type SessionPlayer } from '../../session.js';
 import type { GameAction } from '../../input/types.js';
-import { BaseGameScene } from './BaseGameScene.js';
+import { LayerScene } from './layer.js';
 
 /**
- * What the two three.js games share: a layer over Phaser's canvas, a fixed
- * 60 Hz step, everybody's buttons, and what each phone shows.
- *
- * Phaser stays in charge of the loop and of scene changes, so the lobby, HOME,
- * the end-to-end driver and the debug overlay work as in every other game. Only
- * the picture comes from somewhere else (ARCHITECTURE.md D66).
+ * What the games played with a stick and buttons share: a fixed 60 Hz step and
+ * everybody's buttons. The picture's layer comes from layer.ts.
  */
 
 type Button = Extract<GameAction, { kind: 'button_down' }>['button'];
@@ -27,9 +22,6 @@ const MAX_TICKS = 8;
  * half a minute to notice, with the buttons still down as they last were.
  */
 const QUIET_TICKS = 30;
-/** CPUs beyond the four player colours. */
-const EXTRA_COLORS = ['#a55eea', '#c8d3e6'] as const;
-const MUTE_KEY = 'phonemote.arcadeMuted';
 
 export interface Pad {
   x: number;
@@ -55,111 +47,37 @@ export interface Seat {
   readonly cpu: boolean;
 }
 
-export abstract class ArcadeScene extends BaseGameScene {
-  private layer: HTMLDivElement | null = null;
+export abstract class ArcadeScene extends LayerScene {
   private readonly pads = new Map<number, Pad>();
   private behind = 0;
   private sinceDraw = 0;
-  private lastTime: number | null = null;
-  /** Seconds since the last frame, by the clock. */
-  private elapsed = 0;
-  /** Counts runs, so a load that finishes after the scene was left is ignored. */
-  private run = 0;
-  private loaded = false;
-  private failed = false;
-  private muted = false;
   /** Seconds of slow motion left, and how slow. */
   private slowFor = 0;
   private slowRate = 1;
 
-  /** Load the 3D and build the first screen inside `layer`. */
-  protected abstract boot(layer: HTMLElement): Promise<void>;
   /** One 60th of a second of the game. */
   protected abstract tick(): void;
   /** Draw. `alpha` is how far time is between the last tick and the next. */
   protected abstract draw(alpha: number, dt: number): void;
-  /** What a phone shows right now. */
-  protected abstract phoneView(player: SessionPlayer): ControllerView;
-  protected abstract applyMute(muted: boolean): void;
-  protected abstract dispose(): void;
-  /** The roster changed: somebody joined, dropped out or came back. */
-  protected onRoster(): void {}
+  protected abstract override phoneView(player: SessionPlayer): ControllerView;
 
-  protected build(): void {
-    this.run += 1;
+  protected override build(): void {
     this.pads.clear();
     this.behind = 0;
     this.sinceDraw = 0;
-    this.lastTime = null;
     this.slowFor = 0;
-    this.loaded = false;
-    this.failed = false;
-    this.muted = readMuted();
-
-    const layer = document.createElement('div');
-    layer.className = 'arcade';
-    document.body.append(layer);
-    this.layer = layer;
-
-    const draw = (): void => this.drawFrame();
-    const hush = (): void => this.applyMute(this.muted || document.hidden);
-    this.game.events.on(Phaser.Core.Events.POST_RENDER, draw);
-    document.addEventListener('visibilitychange', hush);
-    this.input.keyboard?.on('keydown-M', () => {
-      this.muted = !this.muted;
-      writeMuted(this.muted);
-      hush();
-    });
-    this.onCleanup(() => {
-      this.game.events.off(Phaser.Core.Events.POST_RENDER, draw);
-      document.removeEventListener('visibilitychange', hush);
-    });
-
-    const run = this.run;
-    this.boot(layer).then(
-      () => {
-        if (run !== this.run || !this.layer) return;
-        // Presses made at the loading screen were not meant for the first one.
-        this.pads.clear();
-        this.loaded = true;
-        hush();
-        this.onCleanup(
-          session.onPlayersChanged(() => {
-            this.onRoster();
-          }),
-        );
-      },
-      (error: unknown) => {
-        if (run !== this.run || !this.layer) return;
-        this.failed = true;
-        session.reportError(error);
-        const note = document.createElement('p');
-        note.className = 'arcade-error';
-        note.textContent = '3D 화면을 켜지 못했다. 브라우저의 하드웨어 가속을 켜고 다시 해 보자. 곧 로비로 돌아간다.';
-        layer.append(note);
-      },
-    );
+    super.build();
   }
 
-  /**
-   * The step handed down is never longer than a thirtieth, and a sixtieth for
-   * the first two seconds after the window gets the focus. That suits a game
-   * that takes one step a frame. This one takes as many as have come due, and
-   * by that measure it played in slow motion on anything below thirty frames.
-   */
-  override update(time: number, delta: number): void {
-    this.elapsed = Math.min(0.25, Math.max(0, time - (this.lastTime ?? time)) / 1000);
-    this.lastTime = time;
-    super.update(time, delta);
+  /** Presses made at the loading screen were not meant for the first one. */
+  protected override onLoaded(): void {
+    this.pads.clear();
   }
 
-  protected step(): void {
-    if (this.failed) this.returnToLobbyAfter(6);
-    if (!this.loaded) return;
-
+  protected advance(elapsed: number): void {
     const rate = this.slowFor > 0 ? this.slowRate : 1;
-    this.slowFor = Math.max(0, this.slowFor - this.elapsed);
-    this.behind = Math.min(this.behind + this.elapsed * rate, MAX_TICKS * TICK_S);
+    this.slowFor = Math.max(0, this.slowFor - elapsed);
+    this.behind = Math.min(this.behind + elapsed * rate, MAX_TICKS * TICK_S);
     // A hair of slack: sixty frames of 1/60 must be sixty ticks, not fifty-nine.
     while (this.behind >= TICK_S - 1e-6) {
       this.behind -= TICK_S;
@@ -176,12 +94,10 @@ export abstract class ArcadeScene extends BaseGameScene {
         }
       }
     }
-    this.sinceDraw += this.elapsed * rate;
-    for (const player of session.presentPlayers) session.setView(player.id, this.phoneView(player));
+    this.sinceDraw += elapsed * rate;
   }
 
-  private drawFrame(): void {
-    if (!this.loaded || !this.layer) return;
+  protected drawLayer(): void {
     this.draw(Math.min(1, Math.max(0, this.behind / TICK_S)), this.sinceDraw);
     this.sinceDraw = 0;
   }
@@ -241,7 +157,7 @@ export abstract class ArcadeScene extends BaseGameScene {
   protected seatsOf(slots: ReadonlyArray<{ readonly id: number; readonly cpu: boolean }>): Seat[] {
     const players = new Map(session.players.map((player) => [player.id, player]));
     const taken = new Set([...players.values()].map((player) => player.color.toLowerCase()));
-    const spare = [...PLAYER_PALETTE, ...EXTRA_COLORS].filter((color) => !taken.has(color.toLowerCase()));
+    const spare = PLAYER_PALETTE.filter((color) => !taken.has(color.toLowerCase()));
     return slots.map((slot) => {
       const player = players.get(slot.id);
       if (player) return { id: slot.id, name: player.name, color: player.color, present: player.present, cpu: false };
@@ -252,30 +168,5 @@ export abstract class ArcadeScene extends BaseGameScene {
 
   protected buzz(id: number, pattern: number[]): void {
     if (id > 0) session.vibrate(id, pattern.map(Math.round));
-  }
-
-  protected override teardown(): void {
-    this.run += 1;
-    this.loaded = false;
-    this.dispose();
-    this.layer?.remove();
-    this.layer = null;
-    for (const player of session.players) session.setView(player.id, null);
-  }
-}
-
-function readMuted(): boolean {
-  try {
-    return localStorage.getItem(MUTE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function writeMuted(muted: boolean): void {
-  try {
-    localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
-  } catch {
-    // Not remembered; the sound is off for now all the same.
   }
 }

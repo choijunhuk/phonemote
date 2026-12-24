@@ -99,6 +99,7 @@ export class Rig {
   readonly current: Pose = new Float32Array(POSE_SIZE);
   private readonly driven: Driven[] = [];
   private readonly feet: Foot[] = [];
+  private readonly fists: Readonly<Record<'L' | 'R', Bone>>;
   private started = false;
 
   constructor(private readonly model: Object3D) {
@@ -140,6 +141,9 @@ export class Rig {
         delta: new Quaternion(),
       });
     });
+    const [left, right] = [bones.get('L_Hand'), bones.get('R_Hand')];
+    if (!left || !right) throw new Error('the model has no hands');
+    this.fists = { L: left, R: right };
     for (const { bone: name, toe: toeName, shin, swell } of FEET) {
       const bone = bones.get(name);
       const toe = bones.get(toeName);
@@ -209,6 +213,14 @@ export class Rig {
       local.copy(foot.restAbove).premultiply(foot.shin.delta).invert().multiply(step).multiply(foot.rest);
       foot.bone.scale.setScalar(1 + current[foot.swell]!);
     }
+  }
+
+  /** A fist, and a point one forearm further on, in the world. */
+  hand(side: 'L' | 'R', at: Vector3, beyond: Vector3): void {
+    const fore = this.driven.find((other) => other.joint === (side === 'L' ? 'foreL' : 'foreR'))!;
+    this.fists[side].getWorldPosition(at);
+    fore.bone.getWorldPosition(beyond);
+    beyond.subVectors(at, beyond).add(at);
   }
 
   /**

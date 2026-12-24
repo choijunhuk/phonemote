@@ -54,6 +54,30 @@ body {
   text-align: center;
 }
 
+.arcade-waiting {
+  --u: min(1vh, 0.5625vw);
+  position: absolute;
+  z-index: 3;
+  top: 42%;
+  left: 50%;
+  translate: -50% -50%;
+  max-width: 90%;
+  padding: calc(var(--u) * 2) calc(var(--u) * 4);
+  background: #fff4dc;
+  border: calc(var(--u) * 0.55) solid #24140f;
+  border-radius: calc(var(--u) * 1.6);
+  box-shadow: calc(var(--u) * 0.8) calc(var(--u) * 0.9) 0 rgb(36 20 15 / 0.55);
+  color: #24140f;
+  font: 800 calc(var(--u) * 4) / 1.35 'Apple SD Gothic Neo', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  text-align: center;
+  white-space: pre-line;
+  word-break: keep-all;
+}
+
+.arcade-waiting[hidden] {
+  display: none;
+}
+
 /* The web build (ARCHITECTURE.md D56, D60): a header above the canvas, which
    then fills whatever height is left. */
 body.web {

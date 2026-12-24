@@ -1,0 +1,412 @@
+/* The stickers of the games that are not the brawl or the race. Same print as
+   theirs (brawl/hud.css): ink line, cream margin, hard offset shadow, and --u
+   is one percent of the height of the largest 16:9 frame that fits. */
+.tb {
+  --u: min(1vh, 0.5625vw);
+  --ink: #24140f;
+  --paper: #fff4dc;
+  --sun: #ffc61a;
+  --tomato: #ee3b24;
+  --line: calc(var(--u) * 0.5);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  color: var(--ink);
+  font-family: 'Apple SD Gothic Neo', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  font-weight: 800;
+  line-height: 1.15;
+  word-break: keep-all;
+}
+
+.tb [hidden] {
+  display: none !important;
+}
+
+.tb-heading,
+.tb-subheading,
+.tb-hint,
+.tb-sticker,
+.tb-card,
+.tb-row-place,
+.tb-load-bar,
+.tb-results-title,
+.tb-results-foot {
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  border-radius: calc(var(--u) * 1.6);
+  box-shadow: calc(var(--u) * 0.6) calc(var(--u) * 0.7) 0 rgb(36 20 15 / 0.55);
+}
+
+.tb-logo,
+.tb-call,
+.tb-call-sub {
+  font-weight: 900;
+  -webkit-text-stroke: calc(var(--u) * 1.7) var(--ink);
+  paint-order: stroke fill;
+  text-shadow: calc(var(--u) * 0.9) calc(var(--u) * 1.1) 0 var(--ink);
+}
+
+/* Loading */
+.tb-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 5);
+  background: #6b3a24;
+}
+
+.tb-logo {
+  font-size: calc(var(--u) * 13);
+  color: var(--sun);
+  transform: rotate(-3deg);
+}
+
+.tb-load-bar {
+  width: calc(var(--u) * 70);
+  height: calc(var(--u) * 6);
+  overflow: hidden;
+}
+
+.tb-load-fill {
+  height: 100%;
+  background: repeating-linear-gradient(-45deg, var(--tomato) 0 calc(var(--u) * 2), #ff6a3d calc(var(--u) * 2) calc(var(--u) * 4));
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+/* Top middle */
+.tb-top {
+  position: absolute;
+  top: calc(var(--u) * 2.4);
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: calc(var(--u) * 110);
+  translate: -50% 0;
+}
+
+.tb-heading {
+  padding: calc(var(--u) * 0.7) calc(var(--u) * 3.4);
+  background: var(--sun);
+  font-size: calc(var(--u) * 4.6);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.tb-subheading {
+  margin-top: calc(var(--u) * -0.5);
+  padding: calc(var(--u) * 0.5) calc(var(--u) * 2.2);
+  font-size: calc(var(--u) * 2.7);
+  text-align: center;
+}
+
+/* Sides */
+.tb-side {
+  position: absolute;
+  top: calc(var(--u) * 2.4);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 1.4);
+}
+
+.tb-left {
+  left: calc(var(--u) * 2.4);
+  align-items: flex-start;
+}
+
+.tb-right {
+  right: calc(var(--u) * 2.4);
+  align-items: flex-end;
+}
+
+.tb-sticker {
+  padding: calc(var(--u) * 1) calc(var(--u) * 1.8);
+  font-size: calc(var(--u) * 2.8);
+}
+
+/* Cards */
+.tb-foot {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--u) * 2);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 1.3);
+}
+
+.tb-cards {
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--u) * 1.6);
+}
+
+.tb-card {
+  --size: 1;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 1.2 * var(--size));
+  min-width: calc(var(--u) * 30 * var(--size));
+  padding: calc(var(--u) * 0.7 * var(--size)) calc(var(--u) * 1.8 * var(--size)) calc(var(--u) * 0.7 * var(--size)) calc(var(--u) * 0.7 * var(--size));
+  transition:
+    transform 0.18s ease-out,
+    opacity 0.18s;
+}
+
+.tb-cards[data-size='medium'] .tb-card {
+  --size: 0.78;
+  min-width: calc(var(--u) * 21);
+}
+
+.tb-cards[data-size='small'] {
+  gap: calc(var(--u) * 0.8);
+}
+
+/* Ten across: the face above, the words under it. */
+.tb-cards[data-size='small'] .tb-card {
+  --size: 0.72;
+  flex-direction: column;
+  gap: 0;
+  width: calc(var(--u) * 16);
+  min-width: 0;
+  padding: calc(var(--u) * 0.4);
+  text-align: center;
+}
+
+.tb-card[data-active] {
+  transform: translateY(calc(var(--u) * -1.6));
+  background: #fffdf6;
+  outline: calc(var(--u) * 0.7) solid var(--pc);
+}
+
+.tb-card[data-out] {
+  opacity: 0.72;
+  filter: grayscale(0.85);
+}
+
+.tb-face {
+  flex: none;
+  width: calc(var(--u) * 9.4 * var(--size));
+  height: calc(var(--u) * 9.4 * var(--size));
+  overflow: hidden;
+  background: var(--pc);
+  border: calc(var(--u) * 0.4) solid var(--ink);
+  border-radius: calc(var(--u) * 1.3);
+}
+
+.tb-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tb-card-text {
+  min-width: 0;
+}
+
+.tb-name {
+  overflow: hidden;
+  font-size: calc(var(--u) * 2.5 * var(--size));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tb-main {
+  font-size: calc(var(--u) * 5 * var(--size));
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tb-sub {
+  min-height: 1.15em;
+  font-size: calc(var(--u) * 2.2 * max(var(--size), 0.86));
+  opacity: 0.8;
+  white-space: nowrap;
+}
+
+.tb-hint {
+  max-width: calc(var(--u) * 150);
+  padding: calc(var(--u) * 0.7) calc(var(--u) * 2.6);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: calc(var(--u) * 2.6);
+  text-align: center;
+}
+
+/* Big words */
+.tb-calls {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: calc(var(--u) * 14);
+}
+
+.tb-call {
+  color: var(--sun);
+  font-size: calc(var(--u) * 17);
+  white-space: nowrap;
+  animation: tb-call 1.6s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.tb-call[data-tone='good'] {
+  color: #6be35a;
+}
+
+.tb-call[data-tone='bad'] {
+  color: #ff5a45;
+}
+
+.tb-call[data-tone='cool'] {
+  color: #6fd3ff;
+}
+
+.tb-call-sub {
+  color: var(--paper);
+  font-size: calc(var(--u) * 6);
+  -webkit-text-stroke-width: calc(var(--u) * 1.1);
+  animation: tb-call 1.6s 0.08s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+@keyframes tb-call {
+  0% {
+    opacity: 0;
+    transform: scale(1.9) rotate(-8deg);
+  }
+  16%,
+  78% {
+    opacity: 1;
+    transform: scale(1) rotate(-3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.92) rotate(-3deg) translateY(calc(var(--u) * -4));
+  }
+}
+
+/* Results */
+.tb-results {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 2.2);
+}
+
+.tb-results-title {
+  padding: calc(var(--u) * 0.8) calc(var(--u) * 5);
+  background: var(--sun);
+  font-size: calc(var(--u) * 6.4);
+  font-weight: 900;
+  transform: rotate(-2deg);
+}
+
+.tb-rows {
+  display: grid;
+  grid-auto-flow: column;
+  gap: calc(var(--u) * 1.2) calc(var(--u) * 4);
+}
+
+.tb-row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 1.4);
+  animation: tb-row 0.4s calc(0.09s * var(--i)) cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.tb-row .tb-card {
+  --size: 0.86;
+  width: calc(var(--u) * 62);
+}
+
+.tb-row .tb-card-text {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.tb-row .tb-main {
+  grid-row: span 2;
+  grid-column: 2;
+}
+
+.tb-row .tb-name {
+  font-size: calc(var(--u) * 3.3);
+}
+
+.tb-row .tb-sub {
+  font-size: calc(var(--u) * 2.4);
+}
+
+.tb-row[data-first] .tb-card {
+  background: #ffe58a;
+}
+
+.tb-row-place {
+  display: grid;
+  width: calc(var(--u) * 7);
+  height: calc(var(--u) * 7);
+  place-items: center;
+  font-size: calc(var(--u) * 4.4);
+  font-weight: 900;
+}
+
+.tb-row[data-first] .tb-row-place {
+  background: var(--sun);
+}
+
+.tb-results-foot {
+  padding: calc(var(--u) * 0.7) calc(var(--u) * 3);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: calc(var(--u) * 2.8);
+}
+
+@keyframes tb-row {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--u) * -8));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-call,
+  .tb-call-sub {
+    animation-name: tb-fade;
+  }
+
+  .tb-row {
+    animation: none;
+  }
+
+  .tb-card {
+    transition: none;
+  }
+}
+
+@keyframes tb-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  80% {
+    opacity: 1;
+  }
+}

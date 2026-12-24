@@ -137,13 +137,18 @@ export function tagTexture(label: string, color: string): Texture {
   });
 }
 
+/** Taken once a page: the toys never change, and ten pictures take a while. */
+const taken: Partial<Record<FighterKey, string>> = {};
+
 /** Photograph each toy for the select screens and the score cards. */
 export function photographToys(
   renderer: WebGLRenderer,
   models: ToyModels,
   environment: Texture | null,
+  keys: readonly FighterKey[] = FIGHTER_KEYS,
 ): Partial<Record<FighterKey, string>> {
-  const portraits: Partial<Record<FighterKey, string>> = {};
+  const missing = keys.filter((key) => !taken[key]);
+  if (missing.length === 0) return taken;
   const scene = new Scene();
   scene.environment = environment;
   scene.environmentIntensity = 0.6;
@@ -157,16 +162,16 @@ export function photographToys(
   renderer.setPixelRatio(1);
   renderer.setSize(PORTRAIT, PORTRAIT, false);
   renderer.setClearColor(0x000000, 0);
-  for (const fighter of FIGHTER_KEYS) {
+  for (const fighter of missing) {
     const toy = new Toy(models, fighter, 1.7, '#ffffff');
     toy.pose(stancePose(fighter), { rate: 1e6, dt: 1, yaw: -52, stand: true, squash: 1 });
     scene.add(toy.root);
     camera.position.set(0.1, 1.3, 3.75);
     camera.lookAt(0.05, 1.08, 0);
     renderer.render(scene, camera);
-    portraits[fighter] = renderer.domElement.toDataURL('image/png');
+    taken[fighter] = renderer.domElement.toDataURL('image/png');
     toy.dispose();
   }
   renderer.setPixelRatio(ratio);
-  return portraits;
+  return taken;
 }

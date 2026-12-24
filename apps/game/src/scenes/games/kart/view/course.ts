@@ -1,5 +1,4 @@
 import {
-  BackSide,
   BoxGeometry,
   Color,
   CylinderGeometry,
@@ -24,6 +23,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { paint } from '../../brawl/view/stage.js';
 import { inStretch, sampleAt, wrapAngle, type Sample, type Track } from '../track.js';
 import type { ItemBox } from '../types.js';
+import { roomMaterial, woodTexture } from '../../table/room.js';
 import { Pile, pointOn, sweep, type RailPoint } from './build.js';
 import { scatter } from './clutter.js';
 import type { Theme } from './theme.js';
@@ -644,92 +644,5 @@ function crateTexture(): CanvasTexture {
     g.textBaseline = 'middle';
     g.strokeText('?', 128, 138);
     g.fillText('?', 128, 138);
-  });
-}
-
-function woodTexture(theme: Theme): CanvasTexture {
-  const { wood, grain, edge } = theme.desk;
-  return paint(1024, 1024, (g) => {
-    g.fillStyle = wood;
-    g.fillRect(0, 0, 1024, 1024);
-    for (let plank = 0; plank < 4; plank++) {
-      const y = plank * 256;
-      g.fillStyle = grain;
-      g.globalAlpha = 0.08 + (plank % 3) * 0.05;
-      g.fillRect(0, y, 1024, 256);
-      g.strokeStyle = grain;
-      for (let i = 0; i < 22; i++) {
-        const base = y + 8 + i * 11.4;
-        g.globalAlpha = 0.16 + ((i * 7 + plank) % 5) * 0.06;
-        g.lineWidth = 1 + ((i * 3) % 4);
-        g.beginPath();
-        for (let x = 0; x <= 1024; x += 64) {
-          // Whole waves across the tile, so it repeats without a seam.
-          const wave = Math.sin(((x / 1024) * (1 + (i % 2)) + plank * 0.27) * Math.PI * 2) * 5;
-          if (x === 0) g.moveTo(x, base + wave);
-          else g.lineTo(x, base + wave);
-        }
-        g.stroke();
-      }
-      g.globalAlpha = 0.8;
-      g.fillStyle = edge;
-      g.fillRect(0, y, 1024, 4);
-      g.fillRect((plank * 337 + 120) % 1024, y, 4, 256);
-    }
-  });
-}
-
-/** The room far out of focus: a wash of colour and round lights. */
-function roomMaterial(theme: Theme): ShaderMaterial {
-  const { sky, bokeh } = theme;
-  return new ShaderMaterial({
-    side: BackSide,
-    depthWrite: false,
-    toneMapped: false,
-    fog: false,
-    uniforms: {
-      top: { value: new Color(sky.top) },
-      horizon: { value: new Color(sky.horizon) },
-      below: { value: new Color(sky.below) },
-      amount: { value: bokeh.amount },
-      strength: { value: bokeh.strength },
-      colorA: { value: new Color(bokeh.colors[0]) },
-      colorB: { value: new Color(bokeh.colors[1]) },
-      colorC: { value: new Color(bokeh.colors[2]) },
-    },
-    vertexShader: `varying vec3 dir; void main() { dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `
-      uniform vec3 top; uniform vec3 horizon; uniform vec3 below;
-      uniform vec3 colorA; uniform vec3 colorB; uniform vec3 colorC;
-      uniform float amount; uniform float strength;
-      varying vec3 dir;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
-      vec3 discs(vec2 at, float size, float seed) {
-        vec3 sum = vec3(0.0);
-        vec2 cell = floor(at / size);
-        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
-          vec2 id = cell + vec2(float(i), float(j));
-          float roll = hash(id + seed);
-          if (roll > amount) continue;
-          vec2 middle = (id + 0.2 + 0.6 * vec2(hash(id + seed + 3.1), hash(id + seed + 7.7))) * size;
-          float radius = size * (0.24 + 0.3 * hash(id + seed + 11.0));
-          float d = length(at - middle) / radius;
-          float disc = smoothstep(1.0, 0.86, d) * (0.55 + 0.45 * smoothstep(0.5, 1.0, d));
-          float pick = hash(id + seed + 17.0);
-          vec3 color = pick < 0.4 ? colorA : pick < 0.72 ? colorB : colorC;
-          sum += color * disc * (0.25 + 0.75 * hash(id + seed + 23.0));
-        }
-        return sum;
-      }
-      void main() {
-        vec3 d = normalize(dir);
-        vec3 color = mix(horizon, top, smoothstep(0.02, 0.5, d.y));
-        color = mix(color, below, smoothstep(0.0, -0.12, d.y));
-        vec2 at = vec2(atan(d.z, d.x) * 6.0, d.y * 7.0);
-        float band = smoothstep(-0.06, 0.04, d.y) * smoothstep(0.62, 0.1, d.y);
-        color += (discs(at, 0.62, 0.0) * 0.5 + discs(at + 0.3, 0.34, 5.0) * 0.5) * strength * band * 0.5;
-        gl_FragColor = vec4(color, 1.0);
-        #include <colorspace_fragment>
-      }`,
   });
 }

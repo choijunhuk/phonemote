@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SONGS } from '../../scenes/games/brawl/songs.js';
+import { SONGS as TABLE_SONGS } from '../../scenes/games/table/songs.js';
 import { STEPS_PER_BAR, chordNotes, compileSong, noteToMidi, type Song } from '../chiptune.js';
 import { midiToFrequency } from '../synth.js';
 
@@ -21,8 +22,8 @@ describe('notes and chords', () => {
   });
 });
 
-describe('brawl songs', () => {
-  it.each(Object.entries(SONGS))('%s has whole bars and playable notes', (_, song) => {
+describe('the songs', () => {
+  it.each(Object.entries({ ...SONGS, ...TABLE_SONGS }))('%s has whole bars and playable notes', (_, song) => {
     // compileSong throws on a bar of the wrong length, a bad name or a missing section.
     for (const note of compileSong(song).flat()) {
       if (note.midi) {

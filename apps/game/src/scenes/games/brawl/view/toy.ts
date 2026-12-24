@@ -20,29 +20,37 @@ import { Rig } from './rig.js';
 
 const URLS = import.meta.glob<string>('../models/*.glb', { query: '?url', import: 'default', eager: true });
 
-export type ToyModels = Readonly<Record<FighterKey, Object3D>>;
+export type ToyModels = Readonly<Partial<Record<FighterKey, Object3D>>>;
 
 /** Fetched once per page; every game and every rematch reuse them. */
-let loading: Promise<ToyModels> | null = null;
+const fetched = new Map<FighterKey, Promise<Object3D>>();
 
-export function loadToys(onProgress: (done: number) => void = () => {}): Promise<ToyModels> {
-  loading ??= (async () => {
+function fetchToy(key: FighterKey): Promise<Object3D> {
+  let toy = fetched.get(key);
+  if (!toy) {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    let done = 0;
-    const fetchToy = async (key: FighterKey): Promise<Object3D> => {
-      const { scene } = await loader.loadAsync(URLS[`../models/${key}.glb`] ?? key);
-      onProgress(++done / FIGHTER_KEYS.length);
-      return scene;
-    };
-    const toys = await Promise.all(FIGHTER_KEYS.map(async (key) => [key, await fetchToy(key)] as const));
-    return Object.fromEntries(toys) as Record<FighterKey, Object3D>;
-  })();
-  // A failed download must not be remembered: the next try has to be a new one.
-  loading.catch(() => {
-    loading = null;
-  });
-  return loading;
+    toy = loader.loadAsync(URLS[`../models/${key}.glb`] ?? key).then(({ scene }) => scene);
+    fetched.set(key, toy);
+    // A failed download must not be remembered: the next try has to be a new one.
+    toy.catch(() => fetched.delete(key));
+  }
+  return toy;
+}
+
+export async function loadToys(
+  onProgress: (done: number) => void = () => {},
+  keys: readonly FighterKey[] = FIGHTER_KEYS,
+): Promise<ToyModels> {
+  let done = 0;
+  const toys = await Promise.all(
+    keys.map(async (key) => {
+      const model = await fetchToy(key);
+      onProgress(++done / keys.length);
+      return [key, model] as const;
+    }),
+  );
+  return Object.fromEntries(toys);
 }
 
 /** Light catching the outline, in the player's colour, set per toy. */
@@ -59,7 +67,6 @@ interface Glow {
  */
 export class Toy {
   readonly root = new Group();
-  /** The skeleton's hands, for things that come out of them. */
   private readonly turner = new Group();
   private readonly spinner = new Group();
   private readonly model: Object3D;
@@ -78,7 +85,9 @@ export class Toy {
     readonly height: number,
     color: string,
   ) {
-    this.model = clone(models[key]);
+    const model = models[key];
+    if (!model) throw new Error(`the toy ${key} has not been loaded`);
+    this.model = clone(model);
     this.size = new Box3().setFromObject(this.model).getSize(new Vector3()).y;
     this.rig = new Rig(this.model);
     this.rimBase.set(color);
@@ -166,6 +175,19 @@ export class Toy {
     // Squash towards the floor when standing, towards the middle in the air.
     const middle = options.stand ? (this.height / 2) * stretch : this.height / 2;
     spinner.position.set(pose[AT.dx]! * this.height, middle + pose[AT.dy]! * this.height, 0);
+  }
+
+  /**
+   * Where a fist is and which way its forearm points, in the space of `root`'s
+   * parent. For things held in it.
+   */
+  hand(side: 'L' | 'R', at: Vector3, along: Vector3): void {
+    this.rig.hand(side, at, along);
+    const { parent } = this.root;
+    if (!parent) return;
+    parent.updateWorldMatrix(true, false);
+    parent.worldToLocal(at);
+    parent.worldToLocal(along).sub(at).normalize();
   }
 
   dispose(): void {

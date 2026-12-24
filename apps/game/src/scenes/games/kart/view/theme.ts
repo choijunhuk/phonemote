@@ -1,16 +1,9 @@
+import type { Look } from '../../table/room.js';
 import type { TrackKey } from '../types.js';
 
 /** What makes the same desk an afternoon or an all-nighter. */
-export interface Theme {
+export interface Theme extends Look {
   readonly key: TrackKey;
-  readonly sky: { readonly top: string; readonly horizon: string; readonly below: string };
-  /** Out-of-focus lights in the room: how many, how strong, and their colours. */
-  readonly bokeh: { readonly amount: number; readonly strength: number; readonly colors: readonly [string, string, string] };
-  readonly fog: { readonly color: string; readonly near: number; readonly far: number };
-  readonly sun: { readonly color: string; readonly strength: number; readonly from: readonly [number, number, number] };
-  readonly fill: { readonly sky: string; readonly ground: string; readonly strength: number };
-  readonly environment: number;
-  readonly desk: { readonly wood: string; readonly grain: string; readonly edge: string };
   readonly road: { readonly base: string; readonly speck: string; readonly line: string; readonly kerb: readonly [string, string] };
   readonly slab: string;
   /** Rails by day are pencils, by night neon tubes. */
@@ -18,7 +11,6 @@ export interface Theme {
   readonly rail: readonly string[];
   /** Colours the clutter is painted in. */
   readonly clutter: readonly string[];
-  readonly exposure: number;
 }
 
 export const THEMES: Readonly<Record<TrackKey, Theme>> = {
