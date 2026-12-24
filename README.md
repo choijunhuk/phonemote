@@ -10,8 +10,11 @@ Open **[choijunhuk.github.io/phonemote](https://choijunhuk.github.io/phonemote/)
 scan the QR code with Chrome on an Android phone. The phone's gyroscope and accelerometer stream
 to the game over a direct WebRTC connection, and you swing, tilt and aim it like a Wii Remote.
 When a game needs a thumb stick, the phone becomes a gamepad instead, held in two hands like a
-Switch or in one like a Wii Remote. No phone at hand? Press <kbd>N</kbd> in the lobby for a keyboard player that synthesizes the same
-raw sensor frames.
+Switch or in one like a Wii Remote.
+
+No phone at hand? Press <kbd>N</kbd> in the lobby for a keyboard player that synthesizes the same
+raw sensor frames: arrows for the stick and the tilt, <kbd>Space</kbd> to swing, <kbd>Z</kbd>
+<kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> for the buttons.
 
 ![A Galaxy S24 joins a room by QR code, then two keyboard players play bowling, tennis and archery](docs/images/demo.gif)
 
