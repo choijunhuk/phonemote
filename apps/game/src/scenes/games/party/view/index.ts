@@ -253,6 +253,8 @@ export class PartyView {
   tick(state: PartyState, events: readonly PartyEvent[], colorOf: (id: number) => string): void {
     if (!this.ready) return;
     this.sync(state, colorOf);
+    // Before the loop: it seats whoever is out, and they have to be thrown first.
+    for (const event of events) this.react(event, state);
     for (const runner of state.runners) {
       const body = this.bodies.get(runner.id);
       if (!body) continue;
@@ -269,7 +271,6 @@ export class PartyView {
       // Somebody already out when this picture was made.
       if (runner.out && !body.fling && body.seat < 0) body.seat = this.out++;
     }
-    for (const event of events) this.react(event, state);
   }
 
   private react(event: PartyEvent, state: PartyState): void {
@@ -308,10 +309,13 @@ export class PartyView {
         const length = Math.hypot(dx, dz) || 1;
         const key = state.game.key;
         const push = key === 'tiles' ? 0.4 : key === 'bomb' ? 2 : 7;
+        // A bar leaves its blow on the runner; fly with that.
+        const struck = key === 'rope' && Math.hypot(runner.vx, runner.vz) > 1;
         body.fling = {
           x: runner.x, y: runner.y, z: runner.z, t: 0,
-          vx: (dx / length) * push, vz: (dz / length) * push,
-          vy: key === 'tiles' ? 1 : key === 'bomb' ? 15 : 8,
+          vx: struck ? runner.vx : (dx / length) * push,
+          vz: struck ? runner.vz : (dz / length) * push,
+          vy: key === 'tiles' ? Math.min(1, runner.vy) : key === 'bomb' ? 15 : Math.max(8, runner.vy),
         };
         world.pop('아웃!', [runner.x, 2.6, runner.z], '#ff5a45', 1.7);
         break;
