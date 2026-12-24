@@ -107,13 +107,25 @@ async function waitForLobby(page: Page, players: number): Promise<void> {
   }, players);
 }
 
+interface Played {
+  reached: boolean;
+  left: boolean;
+  error: string | null;
+  /** Frames not played: the A of a rematch reloads the game, and that takes real time. */
+  rest: number;
+}
+
 /** Step the game and the stand-ins together, pressing keys like a rough player. */
-async function play(
-  page: Page,
-  seconds: number,
-  gameKey: string,
-  players: number,
-): Promise<{ reached: boolean; left: boolean; error: string | null }> {
+async function play(page: Page, seconds: number, gameKey: string, players: number): Promise<Played> {
+  let result = await stretch(page, Math.round(seconds * 60), gameKey, players);
+  while (result.rest > 0) {
+    await waitUntilLoaded(page, gameKey, players);
+    result = await stretch(page, result.rest, gameKey, players);
+  }
+  return result;
+}
+
+async function stretch(page: Page, count: number, gameKey: string, players: number): Promise<Played> {
   return page.evaluate(
     ({ frames, frameMs, renderEvery, key, keys }) => {
       const w = window as TestWindow;
@@ -133,7 +145,10 @@ async function play(
         game.scene.isProcessing = false;
       };
 
-      for (let n = 0; n < frames && !state.left; n++) {
+      let n = 0;
+      for (; n < frames && !state.left; n++) {
+        const scene = game.scene.getScene(key) as unknown as { playing?: boolean };
+        if (state.reached && game.scene.isActive(key) && scene.playing === false) break;
         const frame = state.frame++;
         keys.forEach(([swing, a, left, right, trigger], index) => {
           // Out of step with each other, the way people are.
@@ -163,10 +178,11 @@ async function play(
         reached: state.reached,
         left: state.left,
         error: handle.session.lastError?.message ?? null,
+        rest: state.left ? 0 : frames - n,
       };
     },
     {
-      frames: Math.round(seconds * 60),
+      frames: count,
       frameMs: FRAME_MS,
       renderEvery: RENDER_EVERY,
       key: gameKey,
