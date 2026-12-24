@@ -389,13 +389,14 @@ export class Kart extends ArcadeScene {
       };
       if (!kart || !this.race) return { ...base, labels, headline: '구경 중', detail: '다음 판부터 참가' };
       const laps = this.race.track.laps;
-      const lap = Math.min(laps, Math.max(1, kart.lap + 1));
       const practice = this.rulesMode === 'practice';
+      // Behind the line at the start it is already the first lap.
+      const lap = Math.min(practice ? Infinity : laps, Math.max(1, kart.lap + 1));
       return {
         ...base,
         labels,
         headline: practice ? '연습 주행' : `${kart.place}등`,
-        detail: kart.finishedAt !== null ? '도착!' : practice ? `${kart.lap + 1}바퀴째` : `${lap}/${laps} 바퀴`,
+        detail: kart.finishedAt !== null ? '도착!' : practice ? `${lap}바퀴째` : `${lap}/${laps} 바퀴`,
       };
     }
     if (this.screen === 'results') {

@@ -336,6 +336,12 @@ button.start {
   font-variant-numeric: tabular-nums;
 }
 
+.action-detail[data-long] {
+  font-size: 1.4rem;
+  line-height: 1.2;
+  word-break: keep-all;
+}
+
 .action-prompt {
   grid-area: prompt;
   padding: 6px;
@@ -590,7 +596,11 @@ button.start {
 }
 
 .action[data-layout='wheel'] .action-detail {
-  font-size: 4.5rem;
+  font-size: 3.6rem;
+}
+
+.action[data-layout='wheel'] .action-detail[data-long] {
+  font-size: 1.8rem;
 }
 
 .action[data-layout='wheel'] .action-wheel {
@@ -656,6 +666,10 @@ button.start {
   height: 64px;
   border-radius: 18px;
   font-size: 0.9rem;
+}
+
+.action .pad-button.blank {
+  visibility: hidden;
 }
 
 /*

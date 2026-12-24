@@ -152,10 +152,15 @@ export class ActionPad {
     this.hold = view.hold;
     this.refreshLayout();
     for (const [name, button] of this.buttons) {
-      button.textContent = view.labels?.[name satisfies ButtonName] ?? DEFAULT_LABELS[name];
+      const label = view.labels?.[name satisfies ButtonName] ?? DEFAULT_LABELS[name];
+      button.textContent = label;
+      // A blank label says the button does nothing here.
+      button.classList.toggle('blank', label.trim() === '');
     }
     this.headline.textContent = view.headline ?? '';
     this.detail.textContent = view.detail ?? '';
+    // A number to glance at, or a sentence to read.
+    this.detail.toggleAttribute('data-long', (view.detail ?? '').length > 6);
     this.prompt.textContent = view.prompt ?? '';
     this.prompt.classList.toggle('hidden', !view.prompt);
     this.root.style.setProperty('--accent', view.accent ?? 'var(--player)');
