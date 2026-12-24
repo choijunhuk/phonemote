@@ -384,3 +384,23 @@ describe('the fastest moment of a delivery', () => {
     expect(reading.rate).toBeLessThan(reading.rawRate);
   });
 });
+
+describe('thumb stick', () => {
+  const stickOf = (actions: ReturnType<InputMapper['update']>) =>
+    actions.filter((action) => action.kind === 'stick');
+
+  it('is silent unless asked for', () => {
+    expect(stickOf(new InputMapper().update(raw({ stickX: 1 })))).toEqual([]);
+  });
+
+  it('reports on fresh and repeated motionSeq, before the button edges', () => {
+    const mapper = new InputMapper({ stick: true });
+    mapper.update({ ...raw({ stickX: 0.5 }), motionSeq: 7 });
+    const actions = mapper.update({
+      ...raw({ stickX: -1, stickY: 0.25, buttons: BUTTON.A, flags: SENSOR_FLAG.WAND }),
+      motionSeq: 7,
+    });
+    expect(actions.map((action) => action.kind)).toEqual(['stick', 'button_down']);
+    expect(actions[0]).toEqual({ kind: 'stick', playerId: 1, x: -1, y: 0.25, wand: true });
+  });
+});

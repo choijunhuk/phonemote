@@ -2,9 +2,11 @@ import {
   PORTS,
   decodeSensor,
   parseMessage,
+  type ControllerView,
   type Feedback,
   type Ping,
   type SensorFrame,
+  type ViewMessage,
 } from '@phonemote/protocol';
 
 /**
@@ -44,6 +46,8 @@ export interface GameLink {
   connect(): void;
   ping(playerId: number, id: number): void;
   vibrate(playerId: number, pattern: number[]): void;
+  /** Change what that player's phone shows. */
+  view(playerId: number, view: ControllerView): void;
   /**
    * Seat a player driven from this machine, such as a keyboard stand-in, in
    * the same room as the phones, so the two can never be handed the same seat.
@@ -115,7 +119,7 @@ export class GameClient implements GameLink {
     });
   }
 
-  private send(message: Ping | Feedback): void {
+  private send(message: Ping | Feedback | ViewMessage): void {
     if (this.socket?.readyState !== WebSocket.OPEN) return;
     this.socket.send(JSON.stringify(message));
   }
@@ -126,5 +130,9 @@ export class GameClient implements GameLink {
 
   vibrate(playerId: number, pattern: number[]): void {
     this.send({ type: 'vibrate', playerId, pattern });
+  }
+
+  view(playerId: number, view: ControllerView): void {
+    this.send({ type: 'view', playerId, view });
   }
 }

@@ -1,4 +1,4 @@
-import { REJOIN_GRACE_MS, type SensorFrame } from '@phonemote/protocol';
+import { REJOIN_GRACE_MS, type ControllerView, type SensorFrame } from '@phonemote/protocol';
 import {
   GameClient,
   type GameClientHandlers,
@@ -17,6 +17,9 @@ import type { CanonicalSensorFrame, GameAction } from './input/types.js';
  * (ARCHITECTURE.md P4). Everything upstream — sockets, decoding, normalising —
  * stops here.
  */
+
+/** Scenes may not import the protocol package (P4), so the type passes through here. */
+export type { ControllerView };
 
 const PING_INTERVAL_MS = 1000;
 
@@ -79,6 +82,8 @@ export class GameSession {
   private readonly latency = new Map<number, LatencyTracker>();
   private readonly quality = new Map<number, StreamQuality>();
   private readonly rawFrames = new Map<number, SensorFrame>();
+  /** The last view sent to each phone, serialised, so repeats cost nothing. */
+  private readonly views = new Map<number, string>();
   private readonly swingCounts = new Map<number, number>();
   private readonly lastSwings = new Map<number, SwingRecord>();
   private readonly lastTilt = new Map<number, { x: number; y: number }>();
@@ -174,6 +179,9 @@ export class GameSession {
     this.playerMap.set(player.id, { ...player, present: true });
     this.latency.set(player.id, new LatencyTracker());
     this.quality.set(player.id, new StreamQuality());
+    // A phone that rejoins has forgotten what it was showing.
+    const view = this.views.get(player.id);
+    if (view !== undefined) this.link?.view(player.id, JSON.parse(view) as ControllerView);
     this.emitPlayers();
   }
 
@@ -199,6 +207,7 @@ export class GameSession {
     this.latency.delete(playerId);
     this.quality.delete(playerId);
     this.rawFrames.delete(playerId);
+    this.views.delete(playerId);
     this.swingCounts.delete(playerId);
     this.lastSwings.delete(playerId);
     this.lastTilt.delete(playerId);
@@ -267,6 +276,18 @@ export class GameSession {
 
   vibrate(playerId: number, pattern: number[]): void {
     this.link?.vibrate(playerId, pattern);
+  }
+
+  /**
+   * What this player's phone should show; null puts the classic pad back.
+   * Safe to call every tick: an unchanged view is not sent again.
+   */
+  setView(playerId: number, view: ControllerView | null): void {
+    const next: ControllerView = view ?? { pad: 'classic' };
+    const serialised = JSON.stringify(next);
+    if (this.views.get(playerId) === serialised) return;
+    this.views.set(playerId, serialised);
+    this.link?.view(playerId, next);
   }
 
   onAction(listener: ActionListener): () => void {

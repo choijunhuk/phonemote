@@ -39,6 +39,7 @@ interface Keymap {
   readonly a: string;
   readonly b: string;
   readonly trigger: string;
+  readonly shield: string;
   readonly home: string;
 }
 
@@ -51,6 +52,7 @@ const PRIMARY: Keymap = {
   a: 'z',
   b: 'x',
   trigger: 'c',
+  shield: 'v',
   home: 'h',
 };
 
@@ -63,6 +65,7 @@ const SECONDARY: Keymap = {
   a: 'e',
   b: 'r',
   trigger: 'f',
+  shield: 't',
   home: 'g',
 };
 
@@ -76,6 +79,7 @@ const THIRD: Keymap = {
   a: 'o',
   b: 'p',
   trigger: ';',
+  shield: '[',
   home: "'",
 };
 
@@ -88,6 +92,7 @@ const FOURTH: Keymap = {
   a: '7',
   b: '9',
   trigger: '1',
+  shield: '0',
   home: '3',
 };
 
@@ -154,6 +159,7 @@ class FakePhone {
     if (this.held.has(this.keys.a)) mask |= BUTTON.A;
     if (this.held.has(this.keys.b)) mask |= BUTTON.B;
     if (this.held.has(this.keys.trigger)) mask |= BUTTON.TRIGGER;
+    if (this.held.has(this.keys.shield)) mask |= BUTTON.MINUS;
     if (this.held.has(this.keys.home)) mask |= BUTTON.HOME;
     return mask;
   }
@@ -196,6 +202,8 @@ class FakePhone {
 
     this.motionSeq++;
     this.seq++;
+    // The direction keys are the thumb stick too; a diagonal is no faster.
+    const stickScale = horizontal !== 0 && vertical !== 0 ? Math.SQRT1_2 : 1;
 
     return {
       playerId: this.playerId,
@@ -216,6 +224,8 @@ class FakePhone {
       screenOrientation: 0,
       version: SENSOR_FRAME_VERSION,
       motionSeq: this.motionSeq,
+      stickX: horizontal * stickScale,
+      stickY: vertical * stickScale,
       flags: SENSOR_FLAG.LINEAR_ACCEL | SENSOR_FLAG.ROTATION_RATE | SENSOR_FLAG.ORIENTATION,
     };
   }
