@@ -6,7 +6,8 @@
 let context: AudioContext | null = null;
 let unlocked = false;
 
-function ensureContext(): AudioContext | null {
+/** The page's one context, shared so that a second synth does not open its own. */
+export function ensureContext(): AudioContext | null {
   if (typeof AudioContext === 'undefined') return null;
   context ??= new AudioContext();
   // Browsers start the context suspended until a gesture; resume is a no-op
