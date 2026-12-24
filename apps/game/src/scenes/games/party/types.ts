@@ -37,7 +37,11 @@ export interface Runner {
   readonly id: number;
   readonly seat: number;
   readonly key: FighterKey;
-  readonly cpu: boolean;
+  /**
+   * A bot drives it. Turns true when its phone leaves, so the scene asks a bot
+   * for the input of every runner with this set, and makes one if it has none.
+   */
+  cpu: boolean;
   x: number;
   y: number;
   z: number;
@@ -77,7 +81,11 @@ export interface Tile {
 /** Floor vanishes a moment after it was stepped on. Falling is out. */
 export interface TilesState {
   readonly key: 'tiles';
-  /** Hexagons, `TILE_SIZE` metres from the middle to a corner. */
+  /**
+   * Hexagons, `TILE_SIZE` metres from the middle to a corner, two corners on
+   * the z axis. A shaking tile only wears (`left` runs down) while stood on,
+   * unless it has started to give way by itself.
+   */
   readonly tiles: Tile[];
 }
 
@@ -101,6 +109,9 @@ export interface BombState {
 export interface SumoState {
   readonly key: 'sumo';
   radius: number;
+  /** Ticks until the floor steps in to `next`; 0 while no warning is showing. */
+  warn?: number;
+  next?: number;
 }
 
 export interface Coin {
@@ -130,12 +141,16 @@ export interface Bar {
   readonly length: number;
   /** Metres above the tray. A low one is jumped, a high one is only walked under. */
   readonly height: number;
+  /** Ticks left before a new bar can hit; draw it faint. Absent or 0: it bites. */
+  ghost?: number;
 }
 
 /** Bars sweep round, faster and faster. Jump. */
 export interface RopeState {
   readonly key: 'rope';
   bars: Bar[];
+  /** Ids still holding their one spare: the first hit only knocks them over. */
+  spare?: number[];
 }
 
 export interface PaintCell {
@@ -154,7 +169,7 @@ export interface PaintState {
 
 export type PartyGame = TilesState | BombState | SumoState | CoinsState | RopeState | PaintState;
 
-export const TILE_SIZE = 1.15;
+export const TILE_SIZE = 0.85;
 export const CELL_SIZE = 1.25;
 
 export type PartyPhase =
