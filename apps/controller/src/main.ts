@@ -1,6 +1,8 @@
 import {
+  SENSOR_FLAG,
   SENSOR_FRAME_VERSION,
   encodeSensor,
+  isViewMessage,
   type SensorFrame,
 } from '@phonemote/protocol';
 import { webSetup } from '@phonemote/peer';
@@ -21,6 +23,8 @@ import { WEB_BUILD } from './web.js';
 /** Slow enough to be negligible traffic, fast enough that a button still feels instant. */
 const KEEPALIVE_INTERVAL_MS = 100;
 const SENSOR_RESTART_AFTER_MS = 2000;
+/** The closest two touch-driven frames of the action pad may be. */
+const TOUCH_FRAME_GAP_MS = 8;
 
 const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('#app is missing from index.html');
@@ -94,6 +98,7 @@ function run(roomCode: string, name: string): void {
       onJoined: (playerId, color, resumed) => ui.showPad(color, playerId, resumed),
       onServerMessage: (message) => {
         if (message.type === 'vibrate') ui.vibrate(message.pattern);
+        if (isViewMessage(message)) ui.setView(message.view);
         if (message.type === 'error') ui.setStatus('failed', message.message);
       },
       onGiveUp: (reason) => ui.showJoinAgain(reason),
@@ -102,12 +107,14 @@ function run(roomCode: string, name: string): void {
   );
   transport.connect();
 
-  const send = (snapshot: SensorSnapshot): void => {
+  const send = (snapshot: SensorSnapshot, leaving = false): void => {
     const playerId = transport.currentPlayerId;
     // A hidden page still gets the occasional event; sending it would only feed
     // the game stale poses from a phone in someone's pocket.
-    if (playerId === null || document.visibilityState !== 'visible') return;
+    // The one exception is the frame that lets go of the stick on the way out.
+    if (playerId === null || (!leaving && document.visibilityState !== 'visible')) return;
 
+    const { stickX, stickY, wand } = ui.touch;
     const frame: SensorFrame = {
       playerId,
       seq,
@@ -119,7 +126,9 @@ function run(roomCode: string, name: string): void {
       screenOrientation: snapshot.screenOrientation,
       version: SENSOR_FRAME_VERSION,
       motionSeq: snapshot.motionSeq,
-      flags: snapshot.flags,
+      flags: snapshot.flags | (wand ? SENSOR_FLAG.WAND : 0),
+      stickX,
+      stickY,
     };
 
     // seq counts frames we meant to send, including the ones we drop, so the
@@ -145,6 +154,29 @@ function run(roomCode: string, name: string): void {
   sensors.onFrame((snapshot) => {
     lastSentAt = performance.now();
     send(snapshot);
+  });
+
+  /**
+   * A thumb should not wait for the next sensor event. These frames repeat the
+   * motionSeq, so the game reads their touch and not their motion twice. A
+   * change inside the gap goes out when the gap ends rather than being lost.
+   */
+  let lastTouchAt = Number.NEGATIVE_INFINITY;
+  let touchTimer: number | null = null;
+  const sendTouch = (): void => {
+    touchTimer = null;
+    lastTouchAt = performance.now();
+    send(sensors.read());
+  };
+  ui.onPadInput(() => {
+    if (touchTimer !== null) return;
+    const wait = lastTouchAt + TOUCH_FRAME_GAP_MS - performance.now();
+    if (wait <= 0) sendTouch();
+    else touchTimer = window.setTimeout(sendTouch, wait);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') return;
+    if (ui.releasePad()) send(sensors.read(), true);
   });
 
   /**

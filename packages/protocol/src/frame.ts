@@ -46,6 +46,9 @@ export interface SensorFrame {
   readonly motionSeq: number;
   /** SENSOR_FLAG bitmask describing what this device actually provides. */
   readonly flags: number;
+  /** The touchscreen's thumb stick, -1..1. Right and up are positive; 0,0 when untouched. */
+  readonly stickX: number;
+  readonly stickY: number;
 }
 
 export function isScreenOrientationValue(value: number): value is ScreenOrientationValue {

@@ -62,6 +62,8 @@ function frame(spec: FrameSpec, seq: number): SensorFrame {
     screenOrientation: 0,
     version: SENSOR_FRAME_VERSION,
     motionSeq: spec.motionSeq,
+    stickX: 0,
+    stickY: 0,
     flags: SENSOR_FLAG.LINEAR_ACCEL | SENSOR_FLAG.ROTATION_RATE | SENSOR_FLAG.ORIENTATION,
   };
 }

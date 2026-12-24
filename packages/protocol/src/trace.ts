@@ -1,4 +1,4 @@
-import { SENSOR_FRAME_BYTES, SENSOR_FRAME_BYTES_V1 } from './constants.js';
+import { SENSOR_FRAME_BYTES, SENSOR_FRAME_BYTES_V1, SENSOR_FRAME_BYTES_V2 } from './constants.js';
 
 /**
  * Recorded sensor streams (ARCHITECTURE.md 8).
@@ -93,10 +93,11 @@ export function parseTrace(text: string): ParsedTrace {
   const header = parseTraceHeader(headerLine);
   const frames = frameLines.map((line, index) => {
     const buffer = hexToBytes(line);
-    if (buffer.byteLength !== SENSOR_FRAME_BYTES && buffer.byteLength !== SENSOR_FRAME_BYTES_V1) {
+    const lengths = [SENSOR_FRAME_BYTES, SENSOR_FRAME_BYTES_V2, SENSOR_FRAME_BYTES_V1];
+    if (!lengths.includes(buffer.byteLength)) {
       throw new MalformedTraceError(
         `Frame ${index + 1} is ${buffer.byteLength} bytes, expected ` +
-          `${SENSOR_FRAME_BYTES} or ${SENSOR_FRAME_BYTES_V1}`,
+          lengths.join(' or '),
       );
     }
     return buffer;

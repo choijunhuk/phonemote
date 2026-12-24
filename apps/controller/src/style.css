@@ -216,3 +216,318 @@ button.start {
 .debug-fold[open] > summary {
   margin-bottom: 0.4rem;
 }
+
+/* action pad: the phone as a gamepad, over everything else */
+
+.action {
+  --accent: var(--player);
+  --shell: #2c3242;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas:
+    'bar bar'
+    'prompt prompt'
+    'stick buttons';
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  background: var(--bg);
+  border-top: 4px solid var(--accent);
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.action button {
+  font: inherit;
+  font-weight: 700;
+  color: var(--fg);
+  touch-action: none;
+}
+
+.action-bar {
+  grid-area: bar;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: 'styles info full home';
+  align-items: center;
+  gap: 8px;
+}
+
+.action-styles {
+  grid-area: styles;
+  display: flex;
+}
+
+.action-chip {
+  min-width: 64px;
+  height: 64px;
+  padding: 0 10px;
+  background: var(--panel);
+  border: 1px solid var(--shell);
+  border-radius: 14px;
+  font-size: 0.8rem;
+}
+
+.action-styles .action-chip:first-child {
+  border-radius: 14px 0 0 14px;
+}
+
+.action-styles .action-chip:last-child {
+  border-radius: 0 14px 14px 0;
+}
+
+.action .action-chip.selected {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.action-full {
+  grid-area: full;
+}
+
+.action-home {
+  grid-area: home;
+}
+
+.action-info {
+  grid-area: info;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  column-gap: 10px;
+  min-width: 0;
+  text-align: center;
+}
+
+.action-status {
+  flex-basis: 100%;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.action-status[data-state='joined'] {
+  color: var(--ok);
+}
+
+.action-status[data-state='reconnecting'],
+.action-status[data-state='failed'] {
+  color: #ffa502;
+}
+
+.action-headline {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.action-detail {
+  font-size: 2.6rem;
+  line-height: 1;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.action-prompt {
+  grid-area: prompt;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: white;
+  text-align: center;
+  font-weight: 800;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
+  animation: action-flash 0.6s steps(2, jump-none) infinite;
+}
+
+@keyframes action-flash {
+  50% {
+    filter: brightness(0.55);
+  }
+}
+
+.action-stick {
+  grid-area: stick;
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--panel);
+  border: 1px solid var(--shell);
+  touch-action: none;
+}
+
+/* Where to put the thumb, until it is there. */
+.stick-hint,
+.stick-base {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.stick-hint {
+  left: 50%;
+  top: 55%;
+  border: 2px dashed #454d63;
+}
+
+.stick-hint::after {
+  content: '';
+  position: absolute;
+  inset: 34px;
+  border-radius: 50%;
+  background: var(--shell);
+}
+
+.stick-base:not(.hidden) {
+  background: #11131a;
+  border: 3px solid var(--accent);
+}
+
+.action-stick:has(.stick-base:not(.hidden)) .stick-hint {
+  display: none;
+}
+
+.stick-knob {
+  position: absolute;
+  inset: 27px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #6a7390, #343b4f);
+  box-shadow: 0 6px 12px rgb(0 0 0 / 50%);
+}
+
+.action-buttons {
+  grid-area: buttons;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+
+.action-diamond {
+  position: relative;
+  width: min(100cqw, 100cqh, 380px);
+  aspect-ratio: 1;
+}
+
+.pad-button {
+  position: absolute;
+  width: max(64px, 33%);
+  aspect-ratio: 1;
+  padding: 4px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 30%, #3a4258, #222735);
+  border: 2px solid #454d63;
+  box-shadow: 0 5px 0 #0b0c10;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 1.15rem;
+}
+
+.pad-button.pad-minus {
+  left: 50%;
+  top: 17%;
+}
+
+.pad-button.pad-trigger {
+  left: 22%;
+  top: 50%;
+  width: max(72px, 42%);
+  border-color: var(--accent);
+  font-size: 1.35rem;
+}
+
+.pad-button.pad-a {
+  left: 82%;
+  top: 50%;
+}
+
+.pad-button.pad-b {
+  left: 50%;
+  top: 83%;
+}
+
+.pad-button.down,
+.action-home.down {
+  background: var(--accent);
+  border-color: var(--fg);
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #0b0c10;
+}
+
+@media (orientation: portrait) {
+  .action {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'bar'
+      'prompt'
+      'stick'
+      'buttons';
+  }
+
+  .action-bar {
+    grid-template-columns: auto 1fr auto auto;
+    grid-template-areas:
+      'styles . full home'
+      'info info info info';
+  }
+}
+
+/* One-handed: one big surface, two buttons under the thumb. */
+.action[data-style='wii'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'bar'
+    'prompt'
+    'stick'
+    'buttons';
+}
+
+.action[data-style='wii'] .action-stick.tapped {
+  animation: action-tap 0.2s;
+}
+
+@keyframes action-tap {
+  from {
+    background: var(--accent);
+  }
+}
+
+.action[data-style='wii'] .action-buttons {
+  container-type: normal;
+  display: block;
+}
+
+.action[data-style='wii'] .action-diamond {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  aspect-ratio: auto;
+}
+
+.action[data-style='wii'] .pad-button {
+  position: static;
+  flex: 1;
+  width: auto;
+  height: 88px;
+  aspect-ratio: auto;
+  translate: none;
+  border-radius: 22px;
+}
+
+.action[data-style='wii'] .pad-button.pad-trigger {
+  flex: 2;
+}

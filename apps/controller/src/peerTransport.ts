@@ -1,4 +1,4 @@
-import { parseMessage, type Feedback, type ServerMsg } from '@phonemote/protocol';
+import { parseMessage, type Feedback, type ServerMsg, type ViewMessage } from '@phonemote/protocol';
 import {
   AddressTakenError,
   RoomNotFoundError,
@@ -198,7 +198,7 @@ export class PeerTransport implements ControllerLink {
         this.giveUp(message.message);
         return;
       }
-      this.handlers.onServerMessage(message as ServerMsg | Feedback);
+      this.handlers.onServerMessage(message as ServerMsg | Feedback | ViewMessage);
     });
 
     link.sendControl(
