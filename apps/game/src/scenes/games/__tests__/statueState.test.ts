@@ -804,3 +804,23 @@ describe('the frame rate the browser happens to give us', () => {
     expect(racer(state).progress - progress).toBeCloseTo(4, 0);
   });
 });
+
+describe('a full room of ten', () => {
+  it('races all ten, ranks them in the order they cross and ends once everyone is in', () => {
+    const state = createStatue(statueConfigFor('party'), 1);
+    syncRacers(
+      state,
+      Array.from({ length: 10 }, (_, i) => ({ id: i + 1, present: true })),
+    );
+    for (let frame = 0; frame < 60 * 120 && state.phase !== 'finish'; frame++) {
+      for (const racer of state.racers) {
+        // A higher number shakes a little harder, and everybody stops on red.
+        readStillness(state, racer.id, state.phase === 'green' ? 500 + racer.id * 30 : 3.3, false);
+      }
+      stepStatue(state, 1 / 60);
+    }
+    expect(state.phase).toBe('finish');
+    expect(standings(state).map((racer) => racer.id)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    expect(standings(state).map((racer) => racer.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+});

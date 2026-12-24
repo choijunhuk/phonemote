@@ -1,3 +1,4 @@
+import { MAX_PLAYERS } from '@phonemote/protocol';
 import type { InputMapperConfig } from './input/InputMapper.js';
 
 /**
@@ -197,7 +198,7 @@ export const GAMES: readonly GameDefinition[] = [
         title: '다 같이',
         detail: '한 트랙에서 동시에, 빨간불에 움직이면 잡힌다',
         minPlayers: 2,
-        maxPlayers: 4,
+        maxPlayers: MAX_PLAYERS,
         input: SHAKE_INPUT,
       },
       {
@@ -213,7 +214,7 @@ export const GAMES: readonly GameDefinition[] = [
         title: '멈추기',
         detail: '멈추는 데 몇 밀리초 걸리는지만 잰다',
         minPlayers: 1,
-        maxPlayers: 4,
+        maxPlayers: MAX_PLAYERS,
         input: SHAKE_INPUT,
       },
     ],
@@ -403,7 +404,7 @@ export const GAMES: readonly GameDefinition[] = [
         title: '다 같이',
         detail: '라운드마다 자세 하나, 먼저 고정한 순서로 3·2·1점',
         minPlayers: 2,
-        maxPlayers: 4,
+        maxPlayers: MAX_PLAYERS,
         input: POSE_ONLY,
       },
       {
@@ -419,7 +420,7 @@ export const GAMES: readonly GameDefinition[] = [
         title: '연습',
         detail: '목숨도 점수도 없이, 지금 몇 도 어긋났는지만 계속 보여준다',
         minPlayers: 1,
-        maxPlayers: 4,
+        maxPlayers: MAX_PLAYERS,
         input: POSE_ONLY,
       },
     ],
