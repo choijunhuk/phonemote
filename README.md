@@ -24,7 +24,7 @@ stand-ins, which send the same raw sensor frames a phone does.</sub>
 
 | Desk Kart | Desk Brawl |
 |---|---|
-| ![Desk Kart: four windows, six karts](docs/images/kart.png) | ![Desk Brawl: four toys on a phone](docs/images/brawl.png) |
+| ![Desk Kart: four windows, six karts](docs/images/kart.jpg) | ![Desk Brawl: four toys on a phone](docs/images/brawl.jpg) |
 
 ## How it works
 
