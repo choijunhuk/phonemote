@@ -430,6 +430,7 @@ export class Golf extends ToyScene {
 
     const results = state.phase === 'over' && this.overFor > FINISH_LOOK;
     board.hide(results);
+    board.box.toggleAttribute('data-between', state.phase === 'hole_over');
     if (results) {
       this.results(hud, view);
       return;

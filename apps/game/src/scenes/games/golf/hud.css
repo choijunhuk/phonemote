@@ -304,6 +304,12 @@
   filter: grayscale(0.9);
 }
 
+/* Between holes there is no shot to read, only the cards. */
+.gf[data-between] .gf-card,
+.gf[data-between] .gf-meter {
+  display: none;
+}
+
 /* The bottom belongs to the toy and the meter: the hint goes under the heading. */
 .gf ~ .tb-foot {
   top: calc(var(--u) * 12);

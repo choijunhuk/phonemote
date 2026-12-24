@@ -392,7 +392,6 @@ export class GolfView {
     const hole = this.practice && !range ? { ...holeFor(state, player), lengthM: 10, greenRadiusM: 0, bunkers: [] } : holeFor(state, player);
     const key = this.practice ? state.drill : `${state.seed}:${state.hole}`;
     if (key === this.courseKey) return;
-    const fresh = this.courseKey !== '';
     this.courseKey = key;
     for (const object of this.course) this.world.remove(object);
     this.centre = hole.lengthM / 2;
@@ -428,7 +427,7 @@ export class GolfView {
       golfer.linger = 0;
     }
     this.focus = null;
-    if (fresh && !this.practice) this.flyover = FLYOVER;
+    if (!this.practice) this.flyover = FLYOVER;
   }
 
   private golfer(id: number): Golfer | undefined {
@@ -446,7 +445,7 @@ export class GolfView {
     if (this.practice || !player || this.flyover > 0 || player.flight || state.phase !== 'aim') return null;
     if (distanceToPin(state, player) < 45) return null;
     const at = this.round.onScreen([0, 6.4, this.centre - holeFor(state, player).lengthM]);
-    return at.x > 0.05 && at.x < 0.95 && at.y > 0.05 && at.y < 0.8 ? at : null;
+    return at.x > 0.05 && at.x < 0.95 && at.y > 0.05 && at.y < 0.8 ? { x: at.x, y: Math.max(at.y, 0.23) } : null;
   }
 
   struck(id: number, putting: boolean): void {
@@ -569,7 +568,7 @@ export class GolfView {
       const forward = b.set(Math.sin(bearing), 0, -Math.cos(bearing));
       const beside = putting ? 0.72 : 1.02;
       actor.group.position.set(x, 0.05, bz).addScaledVector(right, -beside);
-      if (!addressing) actor.group.position.addScaledVector(right, -1.2 - index * 1.1).addScaledVector(forward, -1 - index * 0.4);
+      if (index > 0) actor.group.position.addScaledVector(right, -0.6 - index * 1.1).addScaledVector(forward, -0.6 - index * 0.4);
       actor.face(right.x, right.z);
     }
 
@@ -703,7 +702,8 @@ export class GolfView {
     const dz = -Math.cos(bearing);
     const rx = -dz;
     const rz = dx;
-    const at = (back: number, side: number, up: number): [number, number, number] => [x - dx * back + rx * side, up, bz - dz * back + rz * side];
+    const narrow = this.practice && this.golfers.length === 2 ? -0.75 : 0;
+    const at = (back: number, side: number, up: number): [number, number, number] => [x - dx * back + rx * (side + narrow), up, bz - dz * back + rz * (side + narrow)];
     camera.lit = [x, bz, putt ? 7 : 16];
     const cut = golfer.cut;
     golfer.cut = false;
@@ -726,7 +726,7 @@ export class GolfView {
       const reach = Math.min(34, distanceToPin(state, player));
       const ahead = Math.min(5.5, Math.max(2, reach * 0.3));
       const near = this.practice && this.golfers.length > 1 ? 0.8 : 1;
-      camera.aim(at(8.2 * near, 1.2, 3.8 * near), [x + dx * ahead, 0.5, bz + dz * ahead], ease(3.5), dt, 42);
+      camera.aim(at(8.2 * near, 1.2, 3.8 * near), [x + dx * ahead + rx * narrow, 0.5, bz + dz * ahead + rz * narrow], ease(3.5), dt, 42);
     }
   }
 
@@ -770,11 +770,13 @@ export class GolfView {
       if (!player) continue;
       const up = golfer.seat.id === this.focus;
       const done = player.holedOut || player.pickedUp || player.abandoned;
-      this.place(golfer, state, player, up && !done && golfer.linger === 0 && state.phase !== 'over', up ? 0 : behind++, dt);
+      this.place(golfer, state, player, up && !done && golfer.linger === 0 && state.phase !== 'over', up ? 0 : ++behind, dt);
       this.show(golfer, true);
       // Somebody else's ball is only a ball; a finished one has left the cup.
       golfer.actor.group.visible = up || !done || golfer.mood !== null;
-      golfer.ball.visible = golfer.shadow.visible = golfer.ring.visible && !player.holedOut ? true : !player.holedOut;
+      // Everybody tees off from one spot: only the player up shows a ball there.
+      golfer.ball.visible = golfer.shadow.visible = !player.holedOut && (up || player.strokes > 0);
+      golfer.ring.visible = golfer.ring.visible && up && !player.holedOut;
     }
 
     const player = this.focus === null ? undefined : findPlayer(state, this.focus);
