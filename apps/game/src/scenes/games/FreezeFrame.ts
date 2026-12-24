@@ -250,7 +250,8 @@ export class FreezeFrame extends ToyScene {
     }
     hud.hint(phase === 'over' ? null : this.hintText());
     extra.timer(phase === 'holding' ? Math.max(0, state.timer / state.config.roundSeconds) : null);
-    extra.target(phase === 'over' ? null : world.onScreen(view.targetAnchor()));
+    // Once the picture is taken, the word for it stands where the label was.
+    extra.target(phase === 'over' || phase === 'reveal' ? null : world.onScreen(view.targetAnchor()));
     extra.show(phase === 'over' ? [] : this.gauges(world, view));
     world.render(dt);
   }

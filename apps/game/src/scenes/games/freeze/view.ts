@@ -77,7 +77,7 @@ export class FreezeView {
   private round = -1;
   private time = 0;
   private cut = true;
-  private bounds = { left: -8, right: 8, top: 7, targetX: -6 };
+  private bounds = { left: -8, right: 8, top: 7, targetX: -6, rows: 1 };
 
   constructor(private readonly world: ToyWorld) {
     world.desk(0);
@@ -159,7 +159,7 @@ export class FreezeView {
     const stage = wide * columns;
     const targetX = -(stage / 2 + 3.3);
     const middle = 0.6;
-    this.bounds = { left: targetX - 3, right: middle + stage / 2 + 0.6, top: rows === 2 ? 8.5 : Math.max(7.2, 3.7 * scale + 0.6), targetX };
+    this.bounds = { left: targetX - 3, right: middle + stage / 2 + 0.6, rows, top: rows === 2 ? 8.5 : Math.max(7.2, 3.7 * scale + 0.6), targetX };
     this.easel.position.set(targetX, 0, 0.4);
 
     if (this.shelf) this.world.remove(this.shelf);
@@ -239,7 +239,8 @@ export class FreezeView {
     const s = this.stations.get(id);
     const at = this.head(id);
     if (!s || !at) return;
-    this.world.pop(out ? '탈락!' : '꽝!', at, '#ff5a45', 1.1);
+    // The phone is gone, so the word takes its place, clear of the row behind.
+    this.world.pop(out ? '탈락!' : '꽝!', [at[0], at[1] - 1.1 * s.scale, at[2]], '#ff5a45', 1.1);
     s.actor.kick(5);
     s.actor.flash(0.8, '#ff6b5a');
   }
@@ -324,7 +325,7 @@ export class FreezeView {
   }
 
   private frameShot(dt: number): void {
-    const { left, right, top } = this.bounds;
+    const { left, right, top, rows } = this.bounds;
     const fov = 30;
     const tan = Math.tan((fov * Math.PI) / 360);
     const aspect = this.world.camera.aspect;
@@ -334,7 +335,8 @@ export class FreezeView {
     const distance = Math.max((right - left) / (2 * tan * aspect * 0.95), (top - bottom) / (2 * tan * 0.56));
     const height = 2 * distance * tan;
     const centre = (left + right) / 2;
-    const look = top - height * 0.3;
+    // Two rows reach lower, and the front one's gauges must clear the cards.
+    const look = top - height * (rows === 2 ? 0.33 : 0.3);
     this.world.aim([centre, look + distance * 0.22, distance], [centre, look, 0], this.cut ? 0 : 3, dt, fov);
     this.cut = false;
     this.world.light(0, 0, 13);
