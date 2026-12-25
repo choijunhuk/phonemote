@@ -185,6 +185,11 @@ export type GameAction =
     }
   | { kind: 'tilt'; playerId: number; x: number; y: number }
   /**
+   * The phone's on-screen thumb stick, -1..1, right and up positive. `wand`
+   * says the player is holding the phone one-handed, like a remote.
+   */
+  | { kind: 'stick'; playerId: number; x: number; y: number; wand: boolean }
+  /**
    * Which way is up, in canonical axes. Continuous pose belongs in the action
    * stream like everything else: a scene that reached past this for the frame
    * itself would be back to reading sensors (ARCHITECTURE.md P4).

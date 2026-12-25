@@ -1,0 +1,368 @@
+/* The lobby. The print is the games' own (games/table/hud.css): ink line, cream
+   margin, hard shadow. --u is one percent of the height of the largest 16:9
+   frame that fits. */
+.lb {
+  --u: min(1vh, 0.5625vw);
+  --ink: #24140f;
+  --paper: #fff4dc;
+  --sun: #ffc61a;
+  --tomato: #ee3b24;
+  --line: calc(var(--u) * 0.45);
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 60% 0, #ffe0b0, #d59a63 60%, #b87a47);
+  color: var(--ink);
+  font-family: 'Apple SD Gothic Neo', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  font-weight: 800;
+  line-height: 1.2;
+  user-select: none;
+  word-break: keep-all;
+}
+
+/* The public page keeps its header; the lobby starts under it. */
+body.web .lb {
+  --u: min((100vh - var(--web-banner-height, 4rem)) / 100, 0.5625vw);
+  top: var(--web-banner-height, 4rem);
+}
+
+.lb [hidden] {
+  display: none !important;
+}
+
+.lb button {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lb-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.lb-poster,
+.lb-strip,
+.lb-tile,
+.lb-name {
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  border-radius: calc(var(--u) * 1.5);
+  box-shadow: calc(var(--u) * 0.6) calc(var(--u) * 0.7) 0 rgb(36 20 15 / 0.5);
+}
+
+/* How to join */
+.lb-poster {
+  position: absolute;
+  top: calc(var(--u) * 3);
+  left: calc(50% - var(--u) * 86);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: calc(var(--u) * 41);
+  height: calc(var(--u) * 63);
+  padding: calc(var(--u) * 1.4);
+  rotate: -0.8deg;
+}
+
+.lb-logo {
+  color: var(--sun);
+  font-size: calc(var(--u) * 6.4);
+  font-weight: 900;
+  line-height: 1.05;
+  -webkit-text-stroke: calc(var(--u) * 1.1) var(--ink);
+  paint-order: stroke fill;
+}
+
+.lb-qr {
+  display: grid;
+  width: calc(var(--u) * 32);
+  height: calc(var(--u) * 32);
+  margin: calc(var(--u) * 1) 0 calc(var(--u) * 0.9);
+  place-items: center;
+  overflow: hidden;
+  background: #fff;
+  border: var(--line) solid var(--ink);
+  border-radius: calc(var(--u) * 1.4);
+}
+
+.lb-qr img {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.lb-join {
+  font-size: calc(var(--u) * 2.4);
+  text-align: center;
+}
+
+.lb-code {
+  margin-top: calc(var(--u) * 0.6);
+  font-size: calc(var(--u) * 9.6);
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  text-indent: 0.1em;
+}
+
+.lb-code[data-off] {
+  color: var(--tomato);
+  font-size: calc(var(--u) * 5);
+  letter-spacing: 0;
+  line-height: 1.9;
+}
+
+.lb-address {
+  max-width: 100%;
+  overflow: hidden;
+  font: 600 calc(var(--u) * 1.9) ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.7;
+}
+
+/* The games */
+.lb-menu {
+  position: absolute;
+  top: calc(var(--u) * 3);
+  left: calc(50% - var(--u) * 41.6);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 1.8);
+  width: calc(var(--u) * 127.6);
+  height: calc(var(--u) * 63);
+}
+
+.lb-grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(var(--columns), 1fr);
+  grid-auto-rows: 1fr;
+  gap: calc(var(--u) * 1.5);
+  min-height: 0;
+}
+
+.lb-tile {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  transition: transform 0.14s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.lb-tile[data-on] {
+  z-index: 1;
+  background: var(--sun);
+  outline: calc(var(--u) * 0.7) solid #fff;
+  transform: scale(1.045) rotate(-0.6deg);
+}
+
+.lb-art {
+  display: grid;
+  flex: none;
+  width: 47%;
+  place-items: center;
+  overflow: hidden;
+  background: #d9824a;
+  border-right: var(--line) solid var(--ink);
+}
+
+.lb-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lb-art-letter {
+  color: var(--paper);
+  font-size: calc(var(--u) * 7);
+  font-weight: 900;
+}
+
+.lb-tile[data-closed] .lb-art {
+  filter: saturate(0.45) brightness(0.86);
+}
+
+.lb-tile-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: calc(var(--u) * 1) calc(var(--u) * 1.2);
+}
+
+.lb-tile-name {
+  font-size: calc(var(--u) * 3);
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.lb-tile-foot {
+  display: flex;
+  gap: calc(var(--u) * 0.8);
+  align-items: center;
+  margin-top: auto;
+  font-size: calc(var(--u) * 2);
+  white-space: nowrap;
+}
+
+.lb-tile-players {
+  padding: 0 calc(var(--u) * 0.8);
+  background: var(--ink);
+  border-radius: calc(var(--u) * 0.8);
+  color: var(--paper);
+}
+
+.lb-tile-mode {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The chosen one */
+.lb-strip {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: calc(var(--u) * 0.6) calc(var(--u) * 2);
+  align-items: center;
+  height: calc(var(--u) * 12.6);
+  padding: calc(var(--u) * 0.9) calc(var(--u) * 1.6);
+}
+
+.lb-title {
+  font-size: calc(var(--u) * 4);
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.lb-modes {
+  display: flex;
+  gap: calc(var(--u) * 1);
+  align-items: center;
+}
+
+.lb .lb-mode {
+  padding: calc(var(--u) * 0.35) calc(var(--u) * 1.6);
+  background: #ffe7b8;
+  border: calc(var(--u) * 0.35) solid var(--ink);
+  border-radius: calc(var(--u) * 3);
+  font-size: calc(var(--u) * 2.4);
+  white-space: nowrap;
+}
+
+.lb-mode[data-closed] {
+  opacity: 0.5;
+}
+
+.lb .lb-mode[data-on] {
+  background: var(--tomato);
+  color: #fff;
+  opacity: 1;
+}
+
+.lb-detail {
+  grid-row: 2;
+  grid-column: 1 / 3;
+  overflow: hidden;
+  font-size: calc(var(--u) * 2.4);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-detail b {
+  margin-left: calc(var(--u) * 1.6);
+  font-weight: 800;
+  opacity: 0.68;
+}
+
+.lb-detail[data-closed] {
+  color: #c22a14;
+}
+
+.lb .lb-start {
+  grid-row: 1 / 3;
+  grid-column: 3;
+  align-self: stretch;
+  padding: 0 calc(var(--u) * 4);
+  background: #45d06a;
+  border: var(--line) solid var(--ink);
+  border-radius: calc(var(--u) * 1.4);
+  box-shadow: 0 calc(var(--u) * 0.7) 0 var(--ink);
+  font-size: calc(var(--u) * 4);
+  font-weight: 900;
+}
+
+.lb .lb-start[data-closed] {
+  background: #d8c8a8;
+}
+
+/* Who is here */
+.lb-names {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lb-name {
+  position: absolute;
+  max-width: calc(var(--u) * 16);
+  padding: calc(var(--u) * 0.75) calc(var(--u) * 1.2) 0;
+  overflow: hidden;
+  box-shadow: inset 0 calc(var(--u) * 0.7) 0 var(--pc);
+  line-height: 1.1;
+  text-align: center;
+  translate: -50% 0;
+}
+
+.lb-name-who {
+  overflow: hidden;
+  font-size: calc(var(--u) * 2.4);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-name-toy {
+  font-size: calc(var(--u) * 1.7);
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
+.lb-name[data-away] {
+  opacity: 0.6;
+}
+
+.lb-hint {
+  position: absolute;
+  bottom: calc(var(--u) * 0.7);
+  left: 50%;
+  padding: calc(var(--u) * 0.3) calc(var(--u) * 2.4);
+  background: var(--ink);
+  border-radius: calc(var(--u) * 1.2);
+  color: var(--paper);
+  font-size: calc(var(--u) * 2.2);
+  white-space: nowrap;
+  pointer-events: none;
+  translate: -50% 0;
+}
+
+.lb-cursor {
+  position: absolute;
+  width: calc(var(--u) * 3.4);
+  height: calc(var(--u) * 3.4);
+  background: var(--pc);
+  border: calc(var(--u) * 0.5) solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0 0 calc(var(--u) * 0.4) #fff;
+  pointer-events: none;
+  translate: -50% -50%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lb-tile {
+    transition: none;
+  }
+}

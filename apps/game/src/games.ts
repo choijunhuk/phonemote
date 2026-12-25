@@ -1,3 +1,4 @@
+import { MAX_PLAYERS } from '@phonemote/protocol';
 import type { InputMapperConfig } from './input/InputMapper.js';
 
 /**
@@ -41,6 +42,8 @@ export interface GameDefinition {
   /** Must equal the scene's own key. A test enforces that. */
   readonly key: string;
   readonly title: string;
+  /** What the menu calls it. */
+  readonly name: string;
   readonly blurb: string;
   readonly category: GameCategory;
   /**
@@ -85,6 +88,13 @@ const POSE_ONLY: InputMapperConfig = { pose: true };
 const LEAN_INPUT: InputMapperConfig = { pose: true, stillness: true };
 
 /**
+ * Archery also needs how far the phone turned while the string was back. Gravity
+ * cannot see a turn about itself, so without this every arrow flew dead centre
+ * left to right.
+ */
+const ARCHERY_INPUT: InputMapperConfig = { ...LEAN_INPUT, release: true };
+
+/**
  * Bowling: stance from gravity, delivery from the swing, and the moment the
  * ball leaves the hand from the trigger going up. A gentle delivery may never
  * cross the swing threshold at all, so the release is a button edge rather than
@@ -112,10 +122,119 @@ const GOLF_INPUT: InputMapperConfig = {
 /** The statue race reads one number: how hard the phone is being shaken. */
 const SHAKE_INPUT: InputMapperConfig = { stillness: true };
 
+/** The arcade games are played with the thumb stick; a swing is a smash. */
+const PAD_INPUT: InputMapperConfig = { stick: true, swing: true };
+
+/** The stick, or which way is up, for a phone held as a steering wheel. */
+const WHEEL_INPUT: InputMapperConfig = { stick: true, pose: true };
+
 export const GAMES: readonly GameDefinition[] = [
+  {
+    key: 'brawl',
+    title: 'Desk Brawl',
+    name: '데스크 브롤',
+    blurb: '폰 위에서 싸우는 장난감 난투',
+    category: 'party',
+    calibration: false,
+    modes: [
+      {
+        key: 'versus',
+        title: '난투',
+        detail: '목숨 셋, 3분. 책상 밖으로 날리면 KO',
+        minPlayers: 2,
+        maxPlayers: 4,
+        input: PAD_INPUT,
+      },
+      {
+        key: 'solo',
+        title: 'CPU 난투',
+        detail: '빈자리를 CPU가 채워서 언제나 네 명',
+        minPlayers: 1,
+        maxPlayers: 3,
+        input: PAD_INPUT,
+      },
+      {
+        key: 'practice',
+        title: '연습장',
+        detail: '가만히 있는 허수아비. 준 피해와 날린 속도가 보인다',
+        minPlayers: 1,
+        maxPlayers: 3,
+        input: PAD_INPUT,
+      },
+    ],
+  },
+  {
+    key: 'kart',
+    title: 'Desk Kart',
+    name: '데스크 카트',
+    blurb: '책상 위 서킷, 드리프트와 아이템',
+    category: 'party',
+    calibration: false,
+    modes: [
+      {
+        key: 'versus',
+        title: '레이스',
+        detail: '화면을 나눠 세 바퀴. 빈자리는 CPU가 채워 여섯 대',
+        minPlayers: 2,
+        maxPlayers: 4,
+        input: WHEEL_INPUT,
+      },
+      {
+        key: 'solo',
+        title: 'CPU 레이스',
+        detail: '혼자서 CPU 다섯 대와 세 바퀴',
+        minPlayers: 1,
+        maxPlayers: 1,
+        input: WHEEL_INPUT,
+      },
+      {
+        key: 'practice',
+        title: '연습 주행',
+        detail: '바퀴 수 제한 없이 혼자 달린다. 최고 기록이 남는다',
+        minPlayers: 1,
+        maxPlayers: 1,
+        input: WHEEL_INPUT,
+      },
+    ],
+  },
+  {
+    key: 'party',
+    title: 'Desk Party',
+    name: '책상 파티',
+    blurb: '열 명까지, 책상 위 미니게임 대잔치',
+    category: 'party',
+    calibration: false,
+    modes: [
+      {
+        key: 'versus',
+        title: '다 같이',
+        detail: '짧은 게임 다섯 판. 빈자리는 CPU가 채워 열 명',
+        minPlayers: 2,
+        maxPlayers: 10,
+        input: PAD_INPUT,
+      },
+      {
+        key: 'solo',
+        title: '혼자',
+        detail: 'CPU 아홉과 겨루는 다섯 판',
+        minPlayers: 1,
+        maxPlayers: 1,
+        input: PAD_INPUT,
+      },
+      {
+        key: 'practice',
+        title: '연습',
+        detail: '게임 하나를 골라 계속 한다',
+        minPlayers: 1,
+        maxPlayers: 10,
+        input: PAD_INPUT,
+      },
+    ],
+  },
   {
     key: 'statue-race',
     title: 'Statue Race',
+    name: '무궁화 레이스',
     blurb: '움직일 땐 마구, 멈출 땐 완전히',
     category: 'party',
     calibration: false,
@@ -125,7 +244,7 @@ export const GAMES: readonly GameDefinition[] = [
         title: '다 같이',
         detail: '한 트랙에서 동시에, 빨간불에 움직이면 잡힌다',
         minPlayers: 2,
-        maxPlayers: 4,
+        maxPlayers: MAX_PLAYERS,
         input: SHAKE_INPUT,
       },
       {
@@ -141,7 +260,7 @@ export const GAMES: readonly GameDefinition[] = [
         title: '멈추기',
         detail: '멈추는 데 몇 밀리초 걸리는지만 잰다',
         minPlayers: 1,
-        maxPlayers: 4,
+        maxPlayers: MAX_PLAYERS,
         input: SHAKE_INPUT,
       },
     ],
@@ -149,6 +268,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'together-table',
     title: 'Together Table',
+    name: '투게더 테이블',
     blurb: '다 같이 한 상을 기울여 공을 굴린다',
     category: 'party',
     calibration: false,
@@ -190,6 +310,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'archery',
     title: 'Archery',
+    name: '양궁',
     blurb: '당기고, 버티고, 흔들리기 전에 놓는다',
     category: 'sports',
     calibration: false,
@@ -200,7 +321,7 @@ export const GAMES: readonly GameDefinition[] = [
         detail: '각자 과녁에 엔드마다 3발, 동시에',
         minPlayers: 2,
         maxPlayers: 4,
-        input: LEAN_INPUT,
+        input: ARCHERY_INPUT,
       },
       {
         key: 'solo',
@@ -208,7 +329,7 @@ export const GAMES: readonly GameDefinition[] = [
         detail: '6엔드 18발, 180점 만점',
         minPlayers: 1,
         maxPlayers: 1,
-        input: LEAN_INPUT,
+        input: ARCHERY_INPUT,
       },
       {
         key: 'practice',
@@ -216,13 +337,14 @@ export const GAMES: readonly GameDefinition[] = [
         detail: '점수 없이, 버티는 동안의 흔들림과 조준점 궤적을 그린다',
         minPlayers: 1,
         maxPlayers: 4,
-        input: LEAN_INPUT,
+        input: ARCHERY_INPUT,
       },
     ],
   },
   {
     key: 'ski',
     title: 'Alpine Ski',
+    name: '알파인 스키',
     blurb: '좌우로 기울여 카빙한다',
     category: 'sports',
     calibration: false,
@@ -256,6 +378,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'bowling',
     title: 'Bowling',
+    name: '볼링',
     blurb: '퍼 올리듯 휘둘러 공을 굴린다',
     category: 'sports',
     calibration: false,
@@ -289,6 +412,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'golf',
     title: 'Golf',
+    name: '골프',
     blurb: '크게 휘둘러 치고, 살살 퍼팅한다',
     category: 'sports',
     calibration: false,
@@ -322,6 +446,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'freeze-frame',
     title: 'Freeze Frame',
+    name: '프리즈 프레임',
     blurb: '화면이 부르는 자세로 버티기',
     category: 'party',
     calibration: false,
@@ -331,7 +456,7 @@ export const GAMES: readonly GameDefinition[] = [
         title: '다 같이',
         detail: '라운드마다 자세 하나, 먼저 고정한 순서로 3·2·1점',
         minPlayers: 2,
-        maxPlayers: 4,
+        maxPlayers: MAX_PLAYERS,
         input: POSE_ONLY,
       },
       {
@@ -347,7 +472,7 @@ export const GAMES: readonly GameDefinition[] = [
         title: '연습',
         detail: '목숨도 점수도 없이, 지금 몇 도 어긋났는지만 계속 보여준다',
         minPlayers: 1,
-        maxPlayers: 4,
+        maxPlayers: MAX_PLAYERS,
         input: POSE_ONLY,
       },
     ],
@@ -355,6 +480,7 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'tennis',
     title: 'Tennis',
+    name: '테니스',
     blurb: '공이 라켓 근처에 왔을 때 휘두르기',
     category: 'sports',
     calibration: false,
@@ -383,16 +509,17 @@ export const GAMES: readonly GameDefinition[] = [
   {
     key: 'pointer-test',
     title: 'Pointer Test',
-    blurb: '기울기와 포인터를 눈으로 확인',
+    name: '포인터 연습',
+    blurb: '폰으로 겨눠 풍선을 터뜨린다',
     category: 'tool',
     calibration: true,
     modes: [
       {
         key: 'practice',
-        title: '점검',
-        detail: '기울기·포인터·스윙·흔들림이 지금 어떻게 읽히는지',
+        title: '연습',
+        detail: '겨누고 A. 흔들림과 밀림도 숫자로 보인다',
         minPlayers: 1,
-        maxPlayers: 4,
+        maxPlayers: 10,
         input: { tilt: {}, pointer: {}, swing: true, stillness: true },
       },
     ],

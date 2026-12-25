@@ -4,6 +4,7 @@ import {
   parseMessage,
   type Feedback,
   type ServerMsg,
+  type ViewMessage,
 } from '@phonemote/protocol';
 
 /**
@@ -21,8 +22,8 @@ export interface TransportHandlers {
   onState(state: ConnectionState, detail?: string): void;
   /** `resumed`: back in the seat it held before a drop. */
   onJoined(playerId: number, color: string, resumed: boolean): void;
-  /** Everything the phone still cares about: errors and haptics. */
-  onServerMessage(message: ServerMsg | Feedback): void;
+  /** Everything the phone still cares about: errors, haptics and views. */
+  onServerMessage(message: ServerMsg | Feedback | ViewMessage): void;
   /** The room is gone for good; the player has to pick a new one. */
   onGiveUp(reason: string): void;
 }
@@ -113,7 +114,7 @@ export class Transport implements ControllerLink {
         this.giveUp(message.message);
         return;
       }
-      this.handlers.onServerMessage(message as ServerMsg | Feedback);
+      this.handlers.onServerMessage(message as ServerMsg | Feedback | ViewMessage);
     });
 
     socket.addEventListener('close', () => {

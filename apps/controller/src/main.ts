@@ -1,6 +1,8 @@
 import {
+  SENSOR_FLAG,
   SENSOR_FRAME_VERSION,
   encodeSensor,
+  isViewMessage,
   type SensorFrame,
 } from '@phonemote/protocol';
 import { webSetup } from '@phonemote/peer';
@@ -21,6 +23,8 @@ import { WEB_BUILD } from './web.js';
 /** Slow enough to be negligible traffic, fast enough that a button still feels instant. */
 const KEEPALIVE_INTERVAL_MS = 100;
 const SENSOR_RESTART_AFTER_MS = 2000;
+/** The closest two touch-driven frames of the action pad may be. */
+const TOUCH_FRAME_GAP_MS = 8;
 
 const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('#app is missing from index.html');
@@ -94,6 +98,7 @@ function run(roomCode: string, name: string): void {
       onJoined: (playerId, color, resumed) => ui.showPad(color, playerId, resumed),
       onServerMessage: (message) => {
         if (message.type === 'vibrate') ui.vibrate(message.pattern);
+        if (isViewMessage(message)) ui.setView(message.view);
         if (message.type === 'error') ui.setStatus('failed', message.message);
       },
       onGiveUp: (reason) => ui.showJoinAgain(reason),
@@ -102,12 +107,15 @@ function run(roomCode: string, name: string): void {
   );
   transport.connect();
 
-  const send = (snapshot: SensorSnapshot): void => {
+  const send = (snapshot: SensorSnapshot, leaving = false): void => {
     const playerId = transport.currentPlayerId;
     // A hidden page still gets the occasional event; sending it would only feed
     // the game stale poses from a phone in someone's pocket.
-    if (playerId === null || document.visibilityState !== 'visible') return;
+    // The one exception is the frame that lets go of the stick on the way out.
+    if (playerId === null || (!leaving && document.visibilityState !== 'visible')) return;
 
+    ui.tilted(snapshot.orientation.beta, snapshot.orientation.gamma);
+    const { stickX, stickY, wand } = ui.touch;
     const frame: SensorFrame = {
       playerId,
       seq,
@@ -116,10 +124,14 @@ function run(roomCode: string, name: string): void {
       rotationRate: snapshot.rotationRate,
       acceleration: snapshot.acceleration,
       buttons: ui.takeButtonMask(),
-      screenOrientation: snapshot.screenOrientation,
+      // One-handed, the phone is a remote or a wheel: its own axes are the ones
+      // that mean something, however the page or the hold setting is turned.
+      screenOrientation: wand ? 0 : snapshot.screenOrientation,
       version: SENSOR_FRAME_VERSION,
       motionSeq: snapshot.motionSeq,
-      flags: snapshot.flags,
+      flags: snapshot.flags | (wand ? SENSOR_FLAG.WAND : 0),
+      stickX,
+      stickY,
     };
 
     // seq counts frames we meant to send, including the ones we drop, so the
@@ -146,6 +158,39 @@ function run(roomCode: string, name: string): void {
     lastSentAt = performance.now();
     send(snapshot);
   });
+
+  /**
+   * A thumb should not wait for the next sensor event. These frames repeat the
+   * motionSeq, so the game reads their touch and not their motion twice. A
+   * change inside the gap goes out when the gap ends rather than being lost.
+   */
+  let lastTouchAt = Number.NEGATIVE_INFINITY;
+  let touchTimer: number | null = null;
+  const sendTouch = (): void => {
+    touchTimer = null;
+    lastTouchAt = performance.now();
+    send(sensors.read());
+  };
+  ui.onPadInput(() => {
+    if (touchTimer !== null) return;
+    const wait = lastTouchAt + TOUCH_FRAME_GAP_MS - performance.now();
+    if (wait <= 0) sendTouch();
+    else touchTimer = window.setTimeout(sendTouch, wait);
+  });
+  const letGo = (): void => {
+    ui.releasePad();
+    send(sensors.read(), true);
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') letGo();
+  });
+  // The action pad moves its buttons from under the fingers when the page turns.
+  // The classic one does not, and a bowler's ball must not leave the hand for it.
+  const moved = (): void => {
+    if (ui.padShown) letGo();
+  };
+  screen.orientation?.addEventListener('change', moved);
+  window.addEventListener('blur', moved);
 
   /**
    * Sending is driven by the sensor, so a stalled sensor would take the buttons

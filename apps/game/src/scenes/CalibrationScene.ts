@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { session } from '../session.js';
+import { el, setFlag, setText } from './games/brawl/hud.js';
+import './calibration.css';
 
 /**
  * Centres every connected controller before play (ARCHITECTURE.md 7.4).
@@ -24,13 +26,24 @@ interface CalibrationData {
  */
 const AUTO_START_SECONDS = 8;
 
+/** A phone held like a remote, its top edge towards a screen with a target on it. */
+const AIMING = `<svg class="cal-art" viewBox="0 0 300 130" aria-hidden="true" stroke="#24140f" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+  <rect x="170" y="8" width="122" height="78" rx="8" fill="#3fb6ff"/><path d="M231 86v18M205 106h52" fill="none"/>
+  <circle cx="231" cy="47" r="22" fill="#fff4dc"/><circle cx="231" cy="47" r="9" fill="#ee3b24"/>
+  <path d="M112 84L196 56" fill="none" stroke-dasharray="2 13"/>
+  <g transform="rotate(68 70 96)"><rect x="50" y="48" width="38" height="78" rx="8" fill="#ffc61a"/><rect x="57" y="58" width="24" height="42" rx="2" fill="#fff4dc"/><circle cx="69" cy="112" r="5" fill="#45d06a"/></g>
+</svg>`;
+
 export class CalibrationScene extends Phaser.Scene {
   private next = 'pointer-test';
   private mode: string | undefined;
   private waited = 0;
   /** One transition per visit; the timeout and a button press can both fire. */
   private started = false;
-  private readyText!: Phaser.GameObjects.Text;
+  private box: HTMLDivElement | null = null;
+  private people!: HTMLDivElement;
+  private readyText!: HTMLDivElement;
+  private shown = '';
   private readonly calibrated = new Set<number>();
   private cleanup: (() => void) | null = null;
 
@@ -46,43 +59,20 @@ export class CalibrationScene extends Phaser.Scene {
     // Phaser reuses the instance, so a run-scoped counter left over from the
     // last visit would send the next one straight through.
     this.waited = 0;
+    this.shown = '';
   }
 
   create(): void {
-    const { width, height } = this.scale;
     session.configureInput({ tilt: {} });
 
-    this.add
-      .text(width / 2, height * 0.35, '화면 중앙을 겨눈 자세로', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '40px',
-        color: '#f1f3f8',
-      })
-      .setOrigin(0.5);
-
-    this.add
-      .text(width / 2, height * 0.47, 'A 버튼을 누르세요', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '64px',
-        color: '#2ed573',
-      })
-      .setOrigin(0.5);
-
-    this.add
-      .text(width / 2, height * 0.58, '폰을 세로로 들고, 위쪽 끝이 화면을 향하게 잡습니다', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '20px',
-        color: '#98a0b3',
-      })
-      .setOrigin(0.5);
-
-    this.readyText = this.add
-      .text(width / 2, height * 0.72, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '24px',
-        color: '#98a0b3',
-      })
-      .setOrigin(0.5);
+    const box = el('cal', document.body);
+    this.box = box;
+    const sheet = el('cal-sheet', box);
+    sheet.innerHTML = AIMING;
+    el('cal-title', sheet, '화면 가운데를 겨누고 A');
+    el('cal-how', sheet, '폰을 세로로 들고, 위쪽 끝이 화면을 향하게');
+    this.people = el('cal-people', sheet);
+    this.readyText = el('cal-ready', sheet);
 
     this.cleanup = session.onAction((action) => {
       if (action.kind !== 'button_down' || action.button !== 'A') return;
@@ -105,6 +95,8 @@ export class CalibrationScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.cleanup?.();
       this.cleanup = null;
+      this.box?.remove();
+      this.box = null;
     });
 
     this.updateReady();
@@ -132,10 +124,20 @@ export class CalibrationScene extends Phaser.Scene {
   private updateReady(): void {
     const total = session.presentPlayers.length;
     const left = Math.max(0, AUTO_START_SECONDS - this.waited);
-    this.readyText.setText(
+    setText(
+      this.readyText,
       total === 0
-        ? `연결된 컨트롤러가 없습니다 — Enter로 진행 (${left.toFixed(0)}초 뒤 자동)`
-        : `${this.calibrated.size} / ${total} 준비됨 — ${left.toFixed(0)}초 뒤 자동 시작`,
+        ? `연결된 폰이 없다. Enter로 진행 (${left.toFixed(0)}초 뒤 자동)`
+        : `${this.calibrated.size} / ${total} 준비됨 · ${left.toFixed(0)}초 뒤 자동 시작`,
     );
+    const shown = session.presentPlayers.map(({ id, name, color }) => `${id}${name}${color}${this.calibrated.has(id)}`).join();
+    if (shown === this.shown) return;
+    this.shown = shown;
+    this.people.replaceChildren();
+    for (const { id, name, color } of session.presentPlayers) {
+      const chip = el('cal-chip', this.people, name);
+      chip.style.setProperty('--pc', color);
+      setFlag(chip, 'data-ready', this.calibrated.has(id));
+    }
   }
 }

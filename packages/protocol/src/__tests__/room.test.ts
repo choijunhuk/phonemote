@@ -90,7 +90,7 @@ describe('joining', () => {
     ]);
   });
 
-  it('rejects the fifth controller', () => {
+  it('rejects one controller more than there are seats', () => {
     const room = registry.create(game);
     for (let i = 0; i < MAX_PLAYERS; i++) room.addController(new FakeConnection());
 
@@ -261,9 +261,9 @@ describe('rejoining after a drop', () => {
     expect(room.playerCount).toBe(2);
   });
 
-  it('still refuses a fifth controller while a slot is held', () => {
+  it('still refuses one controller too many while a slot is held', () => {
     const { room } = fixtures();
-    const phones = [1, 2, 3, 4].map(() => new FakeConnection());
+    const phones = Array.from({ length: MAX_PLAYERS }, () => new FakeConnection());
     phones.forEach((phone, index) => room.addController(phone, undefined, `client-${index}`));
     room.removeController(phones[0]!);
 

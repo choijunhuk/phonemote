@@ -1,0 +1,557 @@
+/* Desk Brawl's HUD: a printed toy box. Die-cut stickers with a thick ink line,
+   a cream margin and a hard offset shadow, so they stay legible over a bright,
+   busy 3D scene from across the room.
+
+   --u is one percent of the height of the largest 16:9 frame that fits, so the
+   same layout holds from 720p to 1440p and only gains headroom at 4:3. */
+.bh {
+  --u: min(1vh, 0.5625vw);
+  --ink: #24140f;
+  --paper: #fff4dc;
+  --sun: #ffc61a;
+  --tomato: #ee3b24;
+  --line: calc(var(--u) * 0.55);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  color: var(--ink);
+  font-family: 'Apple SD Gothic Neo', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  font-weight: 800;
+  line-height: 1.15;
+  word-break: keep-all;
+}
+
+.bh [hidden] {
+  display: none !important;
+}
+
+.bh-screen {
+  position: absolute;
+  inset: 0;
+}
+
+/* Every printed piece shares one die cut. */
+.bh-card-body,
+.bh-timer,
+.bh-practice,
+.bh-row,
+.bh-winner,
+.bh-title,
+.bh-start,
+.bh-help-chip,
+.bh-again,
+.bh-hint,
+.bh-ko-line,
+.bh-load-bar,
+.bh-load-text {
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  border-radius: calc(var(--u) * 1.6);
+  box-shadow: calc(var(--u) * 0.8) calc(var(--u) * 0.9) 0 rgb(36 20 15 / 0.55);
+}
+
+/* Big words: heavy, outlined, nothing behind them needed. */
+.bh-logo,
+.bh-call,
+.bh-winner-flag {
+  font-weight: 900;
+  -webkit-text-stroke: calc(var(--u) * 1.7) var(--ink);
+  paint-order: stroke fill;
+  text-shadow: calc(var(--u) * 1) calc(var(--u) * 1.2) 0 var(--ink);
+  white-space: nowrap;
+}
+
+/* Loading */
+.bh-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 4);
+}
+
+.bh-logo {
+  font-size: calc(var(--u) * 16);
+  color: var(--sun);
+  transform: rotate(-4deg);
+}
+
+.bh-load-bar {
+  width: calc(var(--u) * 70);
+  height: calc(var(--u) * 6);
+  overflow: hidden;
+}
+
+.bh-load-fill {
+  height: 100%;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--tomato) 0 calc(var(--u) * 2),
+    #ff6a3d calc(var(--u) * 2) calc(var(--u) * 4)
+  );
+  transform-origin: left;
+}
+
+.bh-load-text {
+  padding: calc(var(--u) * 0.8) calc(var(--u) * 3);
+  font-size: calc(var(--u) * 3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Select */
+.bh-select {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 2.6);
+}
+
+.bh-title {
+  padding: calc(var(--u) * 0.6) calc(var(--u) * 5);
+  background: var(--sun);
+  font-size: calc(var(--u) * 6);
+  font-weight: 900;
+  transform: rotate(-2deg);
+}
+
+.bh-portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border: var(--line) solid var(--ink);
+  border-radius: calc(var(--u) * 1.4);
+  background: radial-gradient(circle at 50% 40%, #fff 0 25%, var(--pc, #8fd3e8) 70%);
+}
+
+.bh-portrait img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.bh-portrait[data-loaded] .bh-initial {
+  visibility: hidden;
+}
+
+
+.bh-start {
+  padding: calc(var(--u) * 0.6) calc(var(--u) * 5);
+  background: var(--tomato);
+  color: #fff;
+  font-size: calc(var(--u) * 6);
+  font-weight: 900;
+  white-space: nowrap;
+  rotate: -3deg;
+}
+
+.bh-help {
+  display: flex;
+  gap: calc(var(--u) * 3);
+  margin-top: calc(var(--u) * 1);
+  white-space: nowrap;
+}
+
+.bh-help-chip {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 1.2);
+  padding: calc(var(--u) * 0.6) calc(var(--u) * 1.6);
+  font-size: calc(var(--u) * 2.5);
+}
+
+.bh-help-who {
+  color: var(--tomato);
+}
+
+/* Fight */
+.bh-timer {
+  position: absolute;
+  top: calc(var(--u) * 2.5);
+  left: 50%;
+  translate: -50% 0;
+  padding: 0 calc(var(--u) * 3.5);
+  font-family: 'Bahnschrift', 'Avenir Next Condensed', 'Roboto Condensed', sans-serif;
+  font-size: calc(var(--u) * 8);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  rotate: -1.5deg;
+}
+
+.bh-timer[data-urgent] {
+  background: var(--tomato);
+  color: #fff;
+  font-size: calc(var(--u) * 11);
+  animation: bh-tick 1s ease-out infinite;
+}
+
+@keyframes bh-tick {
+  0% {
+    scale: 1.22;
+  }
+  30% {
+    scale: 1;
+  }
+}
+
+.bh-cards {
+  position: absolute;
+  inset: auto 0 calc(var(--u) * 3);
+  display: flex;
+  justify-content: space-evenly;
+  align-items: flex-end;
+}
+
+.bh-card {
+  position: relative;
+  width: calc(var(--u) * 39);
+}
+
+.bh-card-body {
+  display: grid;
+  grid-template-columns: calc(var(--u) * 12) minmax(0, 1fr);
+  grid-template-areas:
+    'face head'
+    'face damage'
+    'stocks damage';
+  column-gap: calc(var(--u) * 0.8);
+  align-items: center;
+  height: calc(var(--u) * 20);
+  padding: calc(var(--u) * 1.2);
+  /* The player's colour is the card; the cream strip keeps the name readable. */
+  background: linear-gradient(168deg, var(--pc) 0 64%, color-mix(in srgb, var(--pc), #000 22%) 64%);
+}
+
+.bh-card .bh-portrait {
+  grid-area: face;
+  height: calc(var(--u) * 12);
+}
+
+.bh-card .bh-initial {
+  font-size: calc(var(--u) * 7);
+}
+
+.bh-card-head {
+  grid-area: head;
+  display: flex;
+  gap: calc(var(--u) * 0.8);
+  min-width: 0;
+  padding: calc(var(--u) * 0.3) calc(var(--u) * 0.5);
+  border-radius: calc(var(--u) * 0.9);
+  background: var(--paper);
+  font-size: calc(var(--u) * 2.8);
+}
+
+.bh-card-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bh-damage {
+  --heat: #fff;
+  grid-area: damage;
+  justify-self: end;
+  align-self: end;
+  color: var(--heat);
+  font-family: 'Bahnschrift', 'Avenir Next Condensed', 'Roboto Condensed', sans-serif;
+  font-size: calc(var(--u) * 14);
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+  line-height: 0.95;
+  white-space: nowrap;
+  -webkit-text-stroke: calc(var(--u) * 1.3) var(--ink);
+  paint-order: stroke fill;
+  text-shadow: calc(var(--u) * 0.6) calc(var(--u) * 0.8) 0 var(--ink);
+  transform-origin: 80% 80%;
+}
+
+/* Deep red would sink into an ink outline, so it gets a cream one. */
+.bh-damage[data-hot] {
+  -webkit-text-stroke-color: var(--paper);
+}
+
+/* Three digits have to clear the portrait. */
+.bh-damage[data-long] {
+  font-size: calc(var(--u) * 11);
+}
+
+.bh-damage small {
+  font-size: 0.45em;
+}
+
+.bh-stocks {
+  grid-area: stocks;
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--u) * 0.7);
+}
+
+.bh-pip {
+  width: calc(var(--u) * 3.4);
+  height: calc(var(--u) * 3.4);
+  border: calc(var(--u) * 0.45) solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+.bh-pip[data-lost] {
+  background: var(--ink);
+  scale: 0.6;
+}
+
+.bh-card[data-out] .bh-card-body,
+.bh-card[data-lost] .bh-card-body {
+  filter: grayscale(1) brightness(0.6);
+}
+
+.bh-card[data-out] {
+  translate: 0 calc(var(--u) * 3);
+}
+
+.bh-status {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  translate: -50% -50%;
+  padding: calc(var(--u) * 0.4) calc(var(--u) * 2.4);
+  border: var(--line) solid var(--paper);
+  border-radius: calc(var(--u) * 1);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: calc(var(--u) * 4.4);
+  white-space: nowrap;
+  rotate: -7deg;
+}
+
+.bh-practice {
+  position: absolute;
+  top: calc(var(--u) * 3);
+  right: calc(var(--u) * 3);
+  width: calc(var(--u) * 40);
+  padding: calc(var(--u) * 1.4) calc(var(--u) * 2);
+}
+
+.bh-practice-title {
+  color: var(--tomato);
+  font-size: calc(var(--u) * 3.6);
+  font-weight: 900;
+}
+
+.bh-practice-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-top: calc(var(--u) * 0.3) dashed rgb(36 20 15 / 0.35);
+  padding: calc(var(--u) * 0.5) 0;
+  font-size: calc(var(--u) * 2.6);
+}
+
+.bh-practice-value {
+  font-size: calc(var(--u) * 4);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Call-outs */
+.bh-calls {
+  position: absolute;
+  inset: 0 0 16% 0;
+  display: grid;
+  place-items: center;
+}
+
+.bh-call {
+  grid-area: 1 / 1;
+  color: var(--paper);
+  font-size: calc(var(--u) * 22);
+}
+
+.bh-call-count {
+  font-size: calc(var(--u) * 36);
+}
+
+.bh-call-go {
+  color: var(--sun);
+  font-size: calc(var(--u) * 30);
+}
+
+.bh-call-ko {
+  color: var(--tomato);
+  font-size: calc(var(--u) * 34);
+  font-style: italic;
+  /* A cream die cut outside the ink, for a red word over a warm scene. */
+  filter: drop-shadow(0 0 calc(var(--u) * 0.1) var(--paper)) drop-shadow(0 0 calc(var(--u) * 0.6) var(--paper));
+}
+
+.bh-call-finish {
+  color: var(--sun);
+}
+
+.bh-feed {
+  position: absolute;
+  top: calc(var(--u) * 17);
+  right: calc(var(--u) * 3);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(var(--u) * 1.4);
+}
+
+.bh-ko-line {
+  padding: calc(var(--u) * 0.6) calc(var(--u) * 3);
+  background: var(--pc);
+  font-size: calc(var(--u) * 4.6);
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.bh-hint {
+  position: absolute;
+  top: calc(var(--u) * 18);
+  left: 50%;
+  translate: -50% 0;
+  max-width: 80%;
+  width: max-content;
+  padding: calc(var(--u) * 0.8) calc(var(--u) * 2.4);
+  font-size: calc(var(--u) * 3);
+  text-align: center;
+}
+/* The practice panel takes the right-hand corner. */
+.bh:has(.bh-practice:not([hidden])) .bh-hint {
+  top: calc(var(--u) * 3);
+  left: calc(var(--u) * 3);
+  max-width: 60%;
+  translate: none;
+}
+
+/* Results */
+.bh-results {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 5);
+  background: rgb(36 20 15 / 0.45);
+}
+
+.bh-result-main {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 5);
+}
+
+.bh-winner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: calc(var(--u) * 56);
+  padding: calc(var(--u) * 2.4);
+  background: var(--pc);
+  rotate: -2deg;
+}
+
+.bh-winner-flag {
+  margin-top: calc(var(--u) * -9);
+  color: var(--sun);
+  font-size: calc(var(--u) * 13);
+  rotate: -4deg;
+  z-index: 1;
+}
+
+.bh-winner .bh-portrait {
+  align-self: stretch;
+  height: calc(var(--u) * 40);
+}
+
+.bh-winner .bh-initial {
+  font-size: calc(var(--u) * 20);
+}
+
+.bh-winner-name,
+.bh-winner-sub {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 0 calc(var(--u) * 2);
+  background: var(--paper);
+  border-radius: calc(var(--u) * 1);
+}
+
+.bh-winner-name {
+  margin-top: calc(var(--u) * 1.4);
+  font-size: calc(var(--u) * 6.4);
+  font-weight: 900;
+}
+
+.bh-winner-sub {
+  margin-top: calc(var(--u) * 0.6);
+  font-size: calc(var(--u) * 2.6);
+}
+
+.bh-board {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+  width: calc(var(--u) * 100);
+}
+
+.bh-row {
+  display: grid;
+  grid-template-columns: calc(var(--u) * 12) minmax(0, 1fr) repeat(3, calc(var(--u) * 14));
+  align-items: center;
+  padding: calc(var(--u) * 1.2) calc(var(--u) * 1.4);
+  border-left-width: calc(var(--u) * 3);
+  border-left-color: var(--pc);
+  text-align: center;
+}
+
+.bh-place {
+  font-size: calc(var(--u) * 5);
+  font-weight: 900;
+}
+
+.bh-who {
+  min-width: 0;
+  text-align: left;
+}
+
+.bh-who-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: calc(var(--u) * 4);
+}
+
+.bh-who-sub,
+.bh-cell-label {
+  font-size: calc(var(--u) * 2.2);
+  color: #6d4a3c;
+}
+
+.bh-cell-value {
+  font-family: 'Bahnschrift', 'Avenir Next Condensed', 'Roboto Condensed', sans-serif;
+  font-size: calc(var(--u) * 6);
+  font-variant-numeric: tabular-nums;
+}
+
+.bh-again {
+  padding: calc(var(--u) * 1) calc(var(--u) * 4);
+  background: var(--sun);
+  font-size: calc(var(--u) * 3.4);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bh-timer[data-urgent] {
+    animation: none;
+  }
+}

@@ -5,6 +5,8 @@
  * and sending haptics is text.
  */
 
+import { BUTTON, type ButtonName } from './constants.js';
+
 export type Role = 'game' | 'controller';
 
 export type ClientHello =
@@ -52,7 +54,34 @@ export interface Feedback {
   pattern: number[];
 }
 
-export type ClientMsg = ClientHello | Pong | Ping | Feedback;
+/**
+ * What the game wants the phone to look like. The phone still knows nothing
+ * about the game: it draws the words it was given.
+ */
+export interface ControllerView {
+  readonly pad: 'classic' | 'action';
+  readonly labels?: Partial<Record<ButtonName, string>>;
+  readonly headline?: string;
+  readonly detail?: string;
+  readonly accent?: string;
+  readonly prompt?: string;
+  /**
+   * How the one-handed style should be held: upright like a remote (the
+   * default), or sideways in both hands like a wheel. About hands, not the
+   * game: the phone still knows nothing about that (P2). A phone ignores a
+   * value it does not know.
+   */
+  readonly hold?: 'remote' | 'wheel';
+}
+
+/** game → server → controller */
+export interface ViewMessage {
+  type: 'view';
+  playerId: number;
+  view: ControllerView;
+}
+
+export type ClientMsg = ClientHello | Pong | Ping | Feedback | ViewMessage;
 export type AnyMessage = ClientMsg | ServerMsg;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -99,5 +128,23 @@ export function isFeedback(message: AnyMessage): message is Feedback {
     message.type === 'vibrate' &&
     typeof (message as Feedback).playerId === 'number' &&
     Array.isArray((message as Feedback).pattern)
+  );
+}
+
+export function isViewMessage(message: AnyMessage): message is ViewMessage {
+  if (message.type !== 'view') return false;
+  const { playerId, view } = message as { playerId?: unknown; view?: unknown };
+  if (typeof playerId !== 'number' || !isRecord(view)) return false;
+  if (view['pad'] !== 'classic' && view['pad'] !== 'action') return false;
+  for (const key of ['headline', 'detail', 'accent', 'prompt']) {
+    if (view[key] !== undefined && typeof view[key] !== 'string') return false;
+  }
+  const labels = view['labels'];
+  if (labels === undefined) return true;
+  return (
+    isRecord(labels) &&
+    Object.entries(labels).every(
+      ([name, label]) => Object.hasOwn(BUTTON, name) && typeof label === 'string',
+    )
   );
 }

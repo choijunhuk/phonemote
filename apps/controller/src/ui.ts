@@ -1,4 +1,5 @@
-import { BUTTON, type ButtonName } from '@phonemote/protocol';
+import { BUTTON, type ButtonName, type ControllerView } from '@phonemote/protocol';
+import { ActionPad } from './actionPad.js';
 import type { HoldMode } from './sensors.js';
 import type { ConnectionState } from './transport.js';
 
@@ -72,6 +73,9 @@ export class ControllerUi {
   private readonly roomInput = document.createElement('input');
   private readonly nameInput = document.createElement('input');
   private readonly holdControl = document.createElement('div');
+  /** The gamepad, shown over everything when the game asks for it. */
+  private readonly actionPad = new ActionPad();
+  private actionShown = false;
 
   private buttons = 0;
   /**
@@ -106,6 +110,7 @@ export class ControllerUi {
       this.padSection,
       this.holdControl,
       this.debugFold,
+      this.actionPad.root,
     );
     this.buildPad();
 
@@ -128,9 +133,53 @@ export class ControllerUi {
    * the last frame even if it has already been let go.
    */
   takeButtonMask(): number {
-    const mask = this.buttons | this.latched;
+    const mask = this.buttons | this.latched | this.actionPad.takeButtonMask();
     this.latched = 0;
     return mask;
+  }
+
+  /** The thumb stick and the one-handed flag; centred and unset on the classic pad. */
+  get touch(): { stickX: number; stickY: number; wand: boolean } {
+    const { x, y } = this.actionPad.stick;
+    return { stickX: x, stickY: y, wand: this.actionShown && this.actionPad.wand };
+  }
+
+  /** Called on every button edge and stick movement while the action pad is up. */
+  onPadInput(listener: () => void): void {
+    this.actionPad.onInput = () => {
+      if (this.actionShown) listener();
+    };
+  }
+
+  tilted(beta: number, gamma: number): void {
+    if (this.actionShown) this.actionPad.tilted(beta, gamma);
+  }
+
+  /** Nothing may stay pressed once the player cannot reach the pad. */
+  releasePad(): void {
+    this.buttons = 0;
+    this.latched = 0;
+    for (const button of this.padSection.querySelectorAll('.btn.down')) {
+      button.classList.remove('down');
+    }
+    this.actionPad.release();
+  }
+
+  get padShown(): boolean {
+    return this.actionShown;
+  }
+
+  /** What the game wants shown; null, or 'classic', is the ordinary pad. */
+  setView(view: ControllerView | null): void {
+    const action = view?.pad === 'action';
+    if (view && action) this.actionPad.draw(view);
+    if (action === this.actionShown) return;
+
+    // A finger on the pad being hidden would otherwise never be seen to lift.
+    this.releasePad();
+    this.actionShown = action;
+    this.actionPad.root.classList.toggle('hidden', !action);
+    if (!action) screen.orientation?.unlock?.();
   }
 
   /**
@@ -173,6 +222,7 @@ export class ControllerUi {
 
   /** The room is gone; put the player back where they can pick another. */
   showJoinAgain(reason: string): void {
+    this.setView(null);
     this.padSection.classList.add('hidden');
     this.holdControl.classList.add('hidden');
     this.joinSection.classList.remove('hidden');
@@ -238,6 +288,8 @@ export class ControllerUi {
    * moment later, so a phone that came back never showed that it had.
    */
   showPad(color: string, playerId: number, resumed = false): void {
+    // Every join starts classic; the game sends its view again after this.
+    this.setView(null);
     this.joinSection.classList.add('hidden');
     this.padSection.classList.remove('hidden');
     this.holdControl.replaceChildren(this.buildHoldControl());
@@ -251,6 +303,8 @@ export class ControllerUi {
   setStatus(state: ConnectionState, detail?: string): void {
     this.statusEl.textContent = detail ? `${STATE_TEXT[state]} · ${detail}` : STATE_TEXT[state];
     this.statusEl.dataset['state'] = state;
+    this.actionPad.setStatus(this.statusEl.textContent, state);
+    if (state !== 'joined') this.releasePad();
   }
 
   setDebugText(text: string): void {

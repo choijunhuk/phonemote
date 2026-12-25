@@ -1,13 +1,15 @@
-import type Phaser from 'phaser';
-import { session } from '../../session.js';
-import { BaseGameScene } from './BaseGameScene.js';
+import { avatarOf } from '../../avatars.js';
 import type { GameAction } from '../../input/types.js';
-import { sfx } from '../../ui/audio.js';
+import { session, type ControllerView, type SessionPlayer } from '../../session.js';
+import { FIGHTER_KEYS } from './brawl/types.js';
+import { ToyScene } from './layer.js';
+import { places } from './seats.js';
+import type { StatueHud } from './statue/hud.js';
+import type { StatueView } from './statue/view.js';
 import {
   bestStops,
   createStatue,
   findRacer,
-  ghostProgress,
   readStillness,
   setGhost,
   standings,
@@ -16,9 +18,12 @@ import {
   syncRacers,
   type StatueEvent,
   type StatueLight,
-  type StatueRacer,
+  type StatuePhase,
   type StatueState,
 } from './statueState.js';
+import type { TableAudio } from './table/audio.js';
+import type { CardInfo, ResultRow, TableHud } from './table/hud.js';
+import type { ToyWorld } from './table/world.js';
 
 /**
  * Statue Race: shake to run, and be completely still when the light turns red.
@@ -62,124 +67,79 @@ const GO_PULSE_MS = 45;
 const CAUGHT_PULSE = [200];
 const FINISH_PULSE = [40, 60, 40];
 
-const LIGHT_COLOR: Readonly<Record<StatueLight, number>> = {
-  green: 0x2ed573,
-  amber: 0xffa502,
-  red: 0xff4757,
+const LIGHT_ACCENT: Readonly<Record<StatueLight, string>> = {
+  green: '#2ed573',
+  amber: '#ffa502',
+  red: '#ff4757',
 };
 
-/** The light, said in words as well as colour: a TV across a room is not a lamp. */
-const LIGHT_WORD: Readonly<Record<StatueLight, string>> = {
-  green: '달려',
-  amber: '준비',
-  red: '멈춰',
-};
-
-const DIM = '#98a0b3';
-const RACE_ROW = 92;
-const PRACTICE_ROW = 104;
-
-interface Lane {
-  readonly container: Phaser.GameObjects.Container;
-  /** Race: distance and rate. Practice: the live reading and the line it faces. */
-  readonly detail: Phaser.GameObjects.Text;
-  /** Practice only: the last attempt and the best three. */
-  readonly result: Phaser.GameObjects.Text | null;
-  readonly fill: Phaser.GameObjects.Rectangle | null;
-  readonly marker: Phaser.GameObjects.Arc | null;
-  readonly graph: Phaser.GameObjects.Graphics | null;
-  readonly color: number;
-}
-
-export class StatueRace extends BaseGameScene {
+export class StatueRace extends ToyScene {
   private state: StatueState = createStatue();
-  private readonly lanes = new Map<number, Lane>();
-  private readonly lamps = new Map<StatueLight, Phaser.GameObjects.Arc>();
   /** Player ids this phone has ever sent a reading for. */
-  private readonly heard = new Map<number, boolean>();
-  private ghostMarker: Phaser.GameObjects.Rectangle | null = null;
-  private modeText!: Phaser.GameObjects.Text;
-  private headline!: Phaser.GameObjects.Text;
-  private waitLine!: Phaser.GameObjects.Text;
+  private readonly heard = new Set<number>();
+  private world: ToyWorld | null = null;
+  private view: StatueView | null = null;
+  private hud: TableHud | null = null;
+  private extra: StatueHud | null = null;
+  private audio: TableAudio | null = null;
+  private countedDown = 0;
+  private sayOver = false;
 
   constructor() {
     super('statue-race');
   }
 
-  protected build(): void {
-    const { width, height } = this.scale;
-
+  protected override async boot(layer: HTMLElement): Promise<void> {
     // Phaser restarts a scene by calling create() on the same instance, so a
     // second race would otherwise start on the first one's pattern, with its
     // finished racers and its winner already on screen.
     this.state = createStatue(statueConfigFor(this.mode), this.seedFor());
-    this.lanes.clear();
-    this.lamps.clear();
     this.heard.clear();
-    this.ghostMarker = null;
+    this.countedDown = 0;
+    this.sayOver = false;
 
-    this.add
-      .text(width / 2, 16, 'STATUE RACE', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '34px',
-        color: '#f1f3f8',
-      })
-      .setOrigin(0.5, 0);
+    const [{ ToyWorld }, { StatueView }, { TableHud }, { StatueHud }, { TableAudio }] = await Promise.all([
+      import('./table/world.js'),
+      import('./statue/view.js'),
+      import('./table/hud.js'),
+      import('./statue/hud.js'),
+      import('./table/audio.js'),
+    ]);
+    if (!layer.isConnected) return;
+    const world = new ToyWorld(layer);
+    const hud = new TableHud(layer, '무궁화 꽃');
+    this.world = world;
+    this.hud = hud;
+    this.audio = new TableAudio();
+    hud.progress(0);
+    await world.load(FIGHTER_KEYS, (done) => hud.progress(done));
+    if (this.world !== world) return;
+    this.extra = new StatueHud(hud);
+    this.view = new StatueView(world);
+    hud.progress(null);
+  }
 
-    // Wrapped short of the title: the practice drill's two-line description
-    // ran straight through "STATUE RACE" at full width.
-    this.modeText = this.add.text(18, 18, '', {
-      fontFamily: 'system-ui, sans-serif',
-      fontSize: '22px',
-      color: DIM,
-      wordWrap: { width: width / 2 - 150 },
-    });
+  protected override onLoaded(): void {
+    this.onRoster();
+  }
 
-    const lights: StatueLight[] = ['green', 'amber', 'red'];
-    lights.forEach((light, index) => {
-      this.lamps.set(
-        light,
-        this.add.circle(width / 2 + (index - 1) * 84, 120, 26, LIGHT_COLOR[light]),
-      );
-    });
-
-    this.headline = this.add
-      .text(width / 2, 178, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '56px',
-        color: '#f1f3f8',
-        align: 'center',
-      })
-      .setOrigin(0.5, 0);
-
-    // The bottom two lines are anchored by their bottoms. The last one used to
-    // hang from height - 20 by its top, so its lower half was off the canvas and
-    // its upper half was under this one.
-    this.waitLine = this.add
-      .text(width / 2, height - 48, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '26px',
-        color: '#c3c9d6',
-        align: 'center',
-      })
-      .setOrigin(0.5, 1);
-
-    this.add
-      .text(width / 2, height - 14, 'HOME/ESC: 로비', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '22px',
-        color: DIM,
-      })
-      .setOrigin(0.5, 1);
-
-    // Fires immediately with the roster it already has, which is what builds
-    // the lanes the first time.
-    this.onCleanup(session.onPlayersChanged(() => this.rebuildLanes()));
+  protected override onRoster(): void {
+    // Progress, attempts and ranks belong to the state, which keeps everyone it
+    // already knows: one phone reconnecting must not restart the room's race.
+    syncRacers(
+      this.state,
+      session.players.map((player) => ({ id: player.id, present: player.present })),
+    );
+    this.loadGhost();
+    this.view?.cast(
+      session.players.map((player) => ({ id: player.id, key: avatarOf(player.id), color: player.color })),
+      this.state,
+    );
   }
 
   protected override onGameAction(action: GameAction): void {
     if (action.kind === 'stillness') {
-      this.heard.set(action.playerId, true);
+      this.heard.add(action.playerId);
       // Straight through. Which readings count, and what they mean, is the
       // rules module's business — re-deciding any of it here is how the screen
       // and the score start disagreeing.
@@ -194,22 +154,30 @@ export class StatueRace extends BaseGameScene {
     }
   }
 
-  protected override teardown(): void {
-    this.lanes.clear();
-    this.lamps.clear();
-  }
-
-  protected step(dt: number): void {
+  protected override play(dt: number): void {
     const waiting = this.waitingMessage();
     this.showWaiting(waiting);
     // Held rather than run on: the pattern is the same for everyone in the
     // room, so a light that changed while a phone was away is a red the player
     // never saw. Progress, attempts and records are all still in the state
     // when they come back (ARCHITECTURE.md D48).
-    if (waiting === null) this.play(stepStatue(this.state, dt));
-
+    if (waiting === null) {
+      this.countDown();
+      this.onEvents(stepStatue(this.state, dt));
+    }
     if (this.state.phase === 'finish') this.returnToLobbyAfter(10);
-    this.render();
+    this.report();
+  }
+
+  private countDown(): void {
+    const { phase, timer } = this.state;
+    if (phase !== 'countdown') return;
+    const left = Math.max(1, Math.ceil(timer));
+    if (left === this.countedDown) return;
+    this.countedDown = left;
+    this.audio?.music(null);
+    this.audio?.play('tick');
+    this.hud?.call(String(left), 'sun');
   }
 
   /**
@@ -225,27 +193,29 @@ export class StatueRace extends BaseGameScene {
   }
 
   /** Sound and vibration, which are the only things the rules cannot do. */
-  private play(events: readonly StatueEvent[]): void {
+  private onEvents(events: readonly StatueEvent[]): void {
     for (const event of events) {
       switch (event.kind) {
         case 'light':
           this.onLight(event.light);
           break;
         case 'caught':
-          sfx.whiff();
+          this.audio?.play('boom');
+          this.audio?.play('bad');
+          this.view?.zap(event.playerId);
           session.vibrate(event.playerId, CAUGHT_PULSE);
           session.log(`잡힘 P${event.playerId} → ${Math.round(event.progress)}`);
           break;
         case 'freed':
-          sfx.tick();
+          this.audio?.play('pop');
           break;
         case 'stopped':
-          // Only a personal best is worth a sound: a party of four stopping at
-          // every red would otherwise be four blips a light, and the number the
+          // Only a personal best is worth a sound: a full room stopping at
+          // every red would otherwise be ten blips a light, and the number the
           // practice screen draws is already the answer.
-          if (event.best) sfx.tick();
-          // The log holds six lines. A four-phone race stops four times a red,
-          // which would push everything else in the room off it.
+          if (event.best) this.audio?.play('coin');
+          // The log holds six lines. A race stops several times a red, which
+          // would push everything else in the room off it.
           if (!this.state.config.raced || event.best) {
             session.log(
               `정지 P${event.playerId} ${event.ms} ms (직전 최고 ${Math.round(event.peakRate)}°/s)`,
@@ -253,8 +223,9 @@ export class StatueRace extends BaseGameScene {
           }
           break;
         case 'finish':
-          if (event.rank === 1) sfx.win();
-          else sfx.point();
+          this.audio?.play(event.rank === 1 ? 'cheer' : 'great');
+          if (event.rank === 1) this.audio?.play('great');
+          this.view?.finish(event.playerId, event.rank);
           session.vibrate(event.playerId, FINISH_PULSE);
           session.log(`완주 P${event.playerId} ${event.rank}위 ${event.seconds.toFixed(1)}초`);
           break;
@@ -262,15 +233,24 @@ export class StatueRace extends BaseGameScene {
           this.storeGhost(event.playerId, event.seconds);
           break;
         default:
-          sfx.win();
+          this.onOver();
           break;
       }
     }
   }
 
+  private onOver(): void {
+    if (this.sayOver) return;
+    this.sayOver = true;
+    this.audio?.music('results');
+    this.audio?.play('whistle');
+    this.world?.confetti(0, 5, this.state.config.raced ? -18 : -2, 90);
+  }
+
   private onLight(light: StatueLight): void {
     if (light === 'green') {
-      sfx.hit(1);
+      this.audio?.music('party');
+      this.audio?.play('go');
       // The go cue is felt, not read: at the moment green comes up the player
       // is holding the phone, not staring at a lamp across the room.
       for (const racer of this.state.racers) {
@@ -278,16 +258,19 @@ export class StatueRace extends BaseGameScene {
       }
       return;
     }
+    // The music stopping is the warning a room hears without looking.
+    this.audio?.music(null);
     if (light === 'amber') {
-      sfx.tick();
+      this.audio?.play('whoosh', 1);
       return;
     }
-    sfx.point();
+    this.audio?.play('whistle');
+    this.audio?.play('knock', 1);
+    this.view?.turned();
   }
 
   private storeGhost(playerId: number, seconds: number): void {
     this.registry.set(`${GHOST_KEY}:${playerId}`, seconds);
-    sfx.win();
     session.log(`기록 P${playerId} ${seconds.toFixed(1)}초`);
   }
 
@@ -319,181 +302,185 @@ export class StatueRace extends BaseGameScene {
    * sent a reading is one the red light cannot judge, and starting the
    * countdown for it would hand it a caught-or-not verdict from no data at all.
    * It is only checked before the start — a phone going quiet in the middle of
-   * a race must not freeze the other three.
+   * a race must not freeze the others.
    */
   private waitingMessage(): string | null {
-    if (session.players.length === 0) return '폰을 연결하세요 (?fake=1 로 키보드 사용)';
+    if (session.players.length === 0) return '폰을 연결해 줘';
 
     const present = session.presentPlayers.length;
     const needed = this.requiredPlayers();
-    // Before the start only. The comment above always said so and the code did
-    // not: a two-phone race that lost one phone stopped stepping altogether, so
-    // the player still holding theirs could not move, could not finish, and no
-    // timer could rescue them — the race simply stopped being a race.
+    // Before the start only: a race that lost a phone must go on for the
+    // players still holding theirs.
     const starting = this.state.phase === 'countdown';
     if (starting && present < needed) {
-      return `폰 ${present}/${needed}대 — 연결을 기다립니다\n진행 상황은 그대로 있습니다`;
+      return `폰 ${present}/${needed}대, 연결을 기다리는 중`;
     }
 
     if (starting) {
-      const silent = session.presentPlayers.filter((player) => this.heard.get(player.id) !== true);
+      const silent = session.presentPlayers.filter((player) => !this.heard.has(player.id));
       if (silent.length > 0) {
-        return (
-          `${silent.map((player) => player.name).join(', ')} 폰에서 아직 움직임이 오지 않습니다\n` +
-          '폰을 손에 들고 한 번 흔들어 주세요'
-        );
+        return `${silent.map((player) => player.name).join(', ')} 폰을 들고 한 번 흔들어 줘`;
       }
     }
     return null;
   }
 
-  private rebuildLanes(): void {
-    const players = session.players;
-    // Progress, attempts and ranks belong to the state, which keeps everyone it
-    // already knows: one phone reconnecting must not restart the room's race.
-    syncRacers(
-      this.state,
-      players.map((player) => ({ id: player.id, present: player.present })),
-    );
-    this.loadGhost();
+  protected override draw(dt: number): void {
+    const { world, hud, view, extra, state } = this;
+    if (!world || !hud || !view || !extra) return;
+    const order = standings(state);
+    view.update(dt, state, (id) => order.findIndex((racer) => racer.id === id) + 1);
 
-    for (const lane of this.lanes.values()) lane.container.destroy();
-    this.lanes.clear();
-    this.ghostMarker = null;
+    const { phase, config } = state;
+    extra.show(phase, this.note());
+    const people = session.players.map((player) => ({ id: player.id, key: avatarOf(player.id), name: player.name, color: player.color }));
+    extra.practice(config.raced ? null : state, people, world.portraits);
+    hud.hint(phase === 'finish' ? null : this.hintText(phase));
 
+    if (phase === 'finish') {
+      hud.showResults(this.finishText(), this.results(), world.portraits);
+    } else {
+      hud.showCards(config.raced ? this.cards() : [], world.portraits);
+    }
+    world.render(dt);
+  }
+
+  private cards(): CardInfo[] {
+    return session.players.flatMap((player) => {
+      const racer = findRacer(this.state, player.id);
+      if (!racer) return [];
+      const sub = !racer.present
+        ? '연결 끊김'
+        : racer.rank !== null
+          ? `${racer.rank}등 ${racer.finishedAt?.toFixed(1)}초`
+          : racer.frozenFor > 0
+            ? `얼음 ${racer.frozenFor.toFixed(1)}초`
+            : racer.stalled
+              ? '신호 없음'
+              : racer.caught > 0
+                ? `잡힘 ${racer.caught}번`
+                : '';
+      return [
+        {
+          id: player.id,
+          key: avatarOf(player.id),
+          name: player.name,
+          color: player.color,
+          main: `${Math.floor(racer.progress)}m`,
+          sub,
+          out: !racer.present || racer.frozenFor > 0,
+        },
+      ];
+    });
+  }
+
+  private results(): ResultRow[] {
     const raced = this.state.config.raced;
-    const top = this.scale.height * (raced ? 0.34 : 0.3);
-    players.forEach((player, index) => {
-      const y = top + index * (raced ? RACE_ROW : PRACTICE_ROW) + (raced ? RACE_ROW / 2 : 0);
-      this.lanes.set(
-        player.id,
-        raced
-          ? this.buildRaceLane(player.name, player.color, y, index === 0)
-          : this.buildPracticeLane(player.name, player.color, y),
-      );
-    });
-  }
-
-  private buildRaceLane(playerName: string, colorHex: string, y: number, first: boolean): Lane {
-    const color = Number(`0x${colorHex.slice(1)}`);
-    const left = this.trackLeft();
-    const width = this.trackWidth();
-
-    const name = this.add.text(18, -22, playerName, {
-      fontFamily: 'system-ui, sans-serif',
-      fontSize: '26px',
-      color: colorHex,
-    });
-    const detail = this.add.text(18, 10, '', {
-      fontFamily: 'ui-monospace, monospace',
-      fontSize: '22px',
-      color: DIM,
-    });
-    const track = this.add.rectangle(left, 0, width, 14, 0x232838).setOrigin(0, 0.5);
-    const fill = this.add.rectangle(left, 0, width, 14, color).setOrigin(0, 0.5).setScale(0, 1);
-    const line = this.add.rectangle(left + width, 0, 4, 44, 0xf1f3f8);
-    const marker = this.add.circle(left, 0, 15, color);
-
-    const parts: Phaser.GameObjects.GameObject[] = [name, detail, track, fill, line, marker];
-    if (this.state.config.ghost && first) {
-      // A bar rather than a second circle: it is a time, not a player, and two
-      // circles on one lane read as two racers.
-      this.ghostMarker = this.add.rectangle(left, 0, 7, 38, 0xf1f3f8).setAlpha(0.55);
-      parts.push(this.ghostMarker);
-    }
-
-    return {
-      container: this.add.container(0, y, parts),
-      detail,
-      result: null,
-      fill,
-      marker,
-      graph: null,
-      color,
+    const best = (id: number): number => {
+      const racer = findRacer(this.state, id);
+      return (racer && bestStops(racer, 1)[0]) ?? Infinity;
     };
-  }
-
-  /**
-   * The practice row: what this player's own arm measured, while it measures it.
-   *
-   * A player who cannot see the number has no way to tell a late stop from a
-   * stop the game never received, and the curve on the right is the reason the
-   * number is what it is — a big shake takes longer to fall under the line than
-   * a small one, which is the whole lesson the race is built on.
-   */
-  private buildPracticeLane(playerName: string, colorHex: string, y: number): Lane {
-    const color = Number(`0x${colorHex.slice(1)}`);
-    const name = this.add.text(18, 0, playerName, {
-      fontFamily: 'system-ui, sans-serif',
-      fontSize: '26px',
-      color: colorHex,
+    const order = raced ? standings(this.state) : [...this.state.racers].sort((a, b) => best(a.id) - best(b.id));
+    // Whoever is home has a place by the rules; the rest go by what the screen says.
+    const place = places(order, (a, b) =>
+      raced
+        ? a.finishedAt === null && b.finishedAt === null && Math.floor(a.progress) === Math.floor(b.progress)
+        : best(a.id) === best(b.id),
+    );
+    return order.map((racer, i) => {
+      const player = session.players.find((other) => other.id === racer.id);
+      const stop = bestStops(racer, 3);
+      return {
+        id: racer.id,
+        place: place[i]!,
+        key: avatarOf(racer.id),
+        name: player?.name ?? `P${racer.id}`,
+        color: player?.color ?? '#ffc61a',
+        main: raced
+          ? racer.finishedAt !== null
+            ? `${racer.finishedAt.toFixed(1)}초`
+            : `${Math.floor(racer.progress)}m`
+          : stop.length > 0
+            ? `${stop[0]}ms`
+            : '—',
+        sub: raced ? `잡힘 ${racer.caught}번` : stop.length > 0 ? `최고 ${stop.join(' · ')}` : '한 번도 못 멈춤',
+      };
     });
-    // Placed past the name it was measured for, because names are whatever the
-    // player typed on their phone and a fixed column overlaps the long ones.
-    const detail = this.add.text(18 + name.width + 24, 2, '', {
-      fontFamily: 'ui-monospace, monospace',
-      fontSize: '22px',
-      color: DIM,
-    });
-    const result = this.add.text(18, 34, '', {
-      fontFamily: 'ui-monospace, monospace',
-      fontSize: '22px',
-      color: '#c3c9d6',
-    });
-    const graph = this.add.graphics();
-
-    return {
-      container: this.add.container(0, y, [name, detail, result, graph]),
-      detail,
-      result,
-      fill: null,
-      marker: null,
-      graph,
-      color,
-    };
   }
 
-  private trackLeft(): number {
-    return this.scale.width * 0.3;
-  }
-
-  private trackWidth(): number {
-    return this.scale.width * 0.65;
-  }
-
-  private trackX(progress: number): number {
-    return this.trackLeft() + (progress / this.state.config.trackLength) * this.trackWidth();
-  }
-
-  private traceBox(): { readonly x: number; readonly w: number; readonly h: number } {
-    return { x: this.scale.width * 0.55, w: this.scale.width * 0.4, h: 78 };
-  }
-
-  private render(): void {
+  private finishText(): string {
     const state = this.state;
-    const config = state.config;
+    if (!state.config.raced) return '연습 끝!';
 
-    for (const [light, lamp] of this.lamps) {
-      const on = state.phase === light;
-      lamp.setAlpha(on ? 1 : 0.14).setScale(on ? 1 : 0.78);
+    const winner = standings(state).find((racer) => racer.rank !== null);
+    if (!winner) return '완주한 사람이 없어';
+    const seconds = winner.finishedAt ?? state.clock;
+    if (this.mode !== 'solo') return `${this.nameOf(winner.id)} 승리!`;
+    // ghostSeconds is still the record this run was raced against: the new one
+    // is only written to the registry, never applied mid-race.
+    return state.ghostSeconds === null || seconds <= state.ghostSeconds
+      ? `${seconds.toFixed(1)}초, 최고 기록!`
+      : `${seconds.toFixed(1)}초 (최고 ${state.ghostSeconds.toFixed(1)}초)`;
+  }
+
+  private note(): string {
+    const config = this.state.config;
+    if (!config.raced) return `멈추기 연습\n빨간 선 아래까지 몇 ms?`;
+    if (this.mode !== 'solo') return '';
+    return this.state.ghostSeconds === null
+      ? '첫 도전\n이번 기록이 유령이 돼'
+      : `유령 기록\n${this.state.ghostSeconds.toFixed(1)}초`;
+  }
+
+  /** The one line that always says what to do now. */
+  private hintText(phase: StatuePhase): string {
+    const config = this.state.config;
+    const absent = session.players.filter((player) => !player.present);
+    const note =
+      absent.length === 0
+        ? ''
+        : ` · ${absent.map((player) => player.name).join(', ')} 연결 끊김 (기록은 그대로)`;
+    switch (phase) {
+      case 'countdown':
+        return `초록불이 켜지면 폰을 마구 흔들어${note}`;
+      case 'green':
+        return (config.raced ? '세게 흔들수록 빨리 달려!' : '마음껏 흔들어!') + note;
+      case 'amber':
+        return `올빼미가 돌아본다, 팔 멈춰!${note}`;
+      default:
+        return (config.raced ? '빨간불에 움직이면 뒤로 날아가!' : '꼼짝 마! 얼마나 빨리 멈추나') + note;
     }
-    this.headline.setText(this.headlineText()).setColor(this.headlineColor());
-    this.modeText.setText(this.modeLines());
-    this.waitLine.setText(this.waitText());
+  }
 
-    if (this.ghostMarker) {
-      const progress = ghostProgress(state);
-      this.ghostMarker.setVisible(progress !== null).setX(this.trackX(progress ?? 0));
+  protected override phoneView(player: SessionPlayer): ControllerView {
+    const racer = findRacer(this.state, player.id);
+    const { phase, config } = this.state;
+    const base = { pad: 'classic' } as const;
+    const progress = racer ? `${Math.floor(racer.progress / 10) * 10}m` : '';
+    switch (phase) {
+      case 'countdown':
+        return { ...base, accent: player.color, headline: '준비', detail: '초록불이 켜지면 흔들기' };
+      case 'finish':
+        return { ...base, accent: player.color, labels: { A: '다시' }, headline: racer?.rank ? `${racer.rank}등!` : '끝', detail: 'A: 한 번 더' };
+      default: {
+        const caught = racer && racer.frozenFor > 0;
+        const done = racer !== undefined && racer.finishedAt !== null;
+        return {
+          ...base,
+          accent: LIGHT_ACCENT[phase],
+          headline: done ? '도착!' : caught ? '얼음!' : phase === 'green' ? '흔들어!' : phase === 'amber' ? '멈춰…' : '꼼짝 마!',
+          detail: config.raced ? progress : `${racer?.attempts.length ?? 0}/${config.attempts}번`,
+        };
+      }
     }
+  }
 
-    for (const [playerId, lane] of this.lanes) {
-      const racer = findRacer(state, playerId);
-      if (!racer) continue;
-      lane.container.setAlpha(racer.present ? 1 : 0.45);
-      if (config.raced) this.renderRaceLane(lane, racer);
-      else this.renderPracticeLane(lane, racer);
-    }
+  private nameOf(playerId: number): string {
+    return session.players.find((player) => player.id === playerId)?.name ?? `P${playerId}`;
+  }
 
+  private report(): void {
+    const state = this.state;
     const rates = state.racers
       .map((racer) => `P${racer.id} ${racer.rate.toFixed(0)}°/s ${Math.round(racer.progress)}`)
       .join(' ');
@@ -502,193 +489,24 @@ export class StatueRace extends BaseGameScene {
       `구간 ${state.segment}  ${rates}`;
   }
 
-  private renderRaceLane(lane: Lane, racer: StatueRacer): void {
-    const config = this.state.config;
-    const progress = racer.progress / config.trackLength;
-    lane.fill?.setScale(progress, 1);
-    lane.marker?.setX(this.trackX(racer.progress));
-    // White while frozen: a marker that only changed colour would be the one
-    // thing on the lane a colour-blind player could not read.
-    lane.marker?.setFillStyle(racer.frozenFor > 0 ? 0xf1f3f8 : lane.color);
-
-    const bits = [`${Math.round(racer.progress)}/${config.trackLength}`];
-    if (!racer.present) bits.push('연결 끊김');
-    else if (racer.finishedAt !== null) bits.push(`${racer.rank ?? '?'}위 ${racer.finishedAt.toFixed(1)}초`);
-    else if (racer.frozenFor > 0) bits.push(`얼음 ${racer.frozenFor.toFixed(1)}초`);
-    else if (racer.stalled) bits.push('신호 없음');
-    else bits.push(`${Math.round(racer.rate)}°/s`);
-    if (racer.caught > 0) bits.push(`잡힘 ${racer.caught}회`);
-    lane.detail.setText(bits.join('  ·  '));
-  }
-
-  private renderPracticeLane(lane: Lane, racer: StatueRacer): void {
-    const config = this.state.config;
-    const line = config.catchRateDegPerSec;
-    // One decimal: a hand trying to hold still reads about 3.3 deg/s, and
-    // rounded to whole degrees that becomes a 3 that never moves.
-    const live = `현재 ${racer.rate.toFixed(1)}°/s   기준선 ${line}°/s`;
-    const verdict = !racer.present
-      ? '연결 끊김'
-      : racer.stalled
-        ? '신호 없음'
-        : this.state.phase === 'red'
-          ? racer.rate > line
-            ? '아직 움직임'
-            : '멈춤'
-          : '';
-    lane.detail.setText(verdict === '' ? live : `${live}   ${verdict}`);
-
-    const last = racer.attempts[racer.attempts.length - 1];
-    const lastLine =
-      last === undefined
-        ? '직전 —'
-        : last.stopped
-          ? `직전 ${last.ms} ms   그때 최고 ${Math.round(last.peakRate)}°/s`
-          : `직전 못 멈춤 (${last.ms} ms 동안 계속 움직임)`;
-    const best = bestStops(racer, 3);
-    const bestLine =
-      `최고 ${best.length === 0 ? '—' : best.map((ms) => `${ms} ms`).join(' / ')}` +
-      `   시도 ${racer.attempts.length}/${config.attempts}`;
-    lane.result?.setText(`${lastLine}\n${bestLine}`);
-
-    if (lane.graph) this.drawTrace(lane.graph, racer, lane.color);
-  }
-
-  private drawTrace(
-    graph: Phaser.GameObjects.Graphics,
-    racer: StatueRacer,
-    color: number,
-  ): void {
-    const state = this.state;
-    const config = state.config;
-    const box = this.traceBox();
-    graph.clear();
-    graph.fillStyle(0x171b24, 1).fillRect(box.x, 0, box.w, box.h);
-
-    // Anchored at zero until there is a full window of history, so the first
-    // few seconds do not scroll past at a different speed from the rest.
-    const newest = Math.max(state.clock, config.traceSeconds);
-    const oldest = newest - config.traceSeconds;
-    const xFor = (t: number): number => box.x + ((t - oldest) / config.traceSeconds) * box.w;
-    // Square root, not linear: on a 0-900 deg/s linear axis the 15 deg/s line
-    // sits 1.7% off the floor, where nobody can see which side of it they are
-    // on — and which side of it they are on is the entire game.
-    const yFor = (rate: number): number => {
-      const clamped = Math.min(Math.max(rate, 0), config.maxRateDegPerSec);
-      return box.h - Math.sqrt(clamped / config.maxRateDegPerSec) * box.h;
+  override debugState(): unknown {
+    return {
+      scene: this.scene.key,
+      mode: this.mode,
+      phase: this.state.phase,
+      racers: this.state.racers.length,
+      stats: this.world?.stats() ?? null,
     };
-
-    if (state.phase === 'red') {
-      const from = Math.max(box.x, xFor(state.clock - state.redElapsed));
-      graph.fillStyle(LIGHT_COLOR.red, 0.16).fillRect(from, 0, box.x + box.w - from, box.h);
-    }
-
-    const threshold = yFor(config.catchRateDegPerSec);
-    graph.lineStyle(2, LIGHT_COLOR.red, 0.9);
-    graph.lineBetween(box.x, threshold, box.x + box.w, threshold);
-
-    const samples = racer.trace.filter((sample) => sample.t >= oldest);
-    if (samples.length < 2) return;
-    graph.lineStyle(3, color, 1);
-    graph.beginPath();
-    samples.forEach((sample, index) => {
-      const x = xFor(sample.t);
-      const y = yFor(sample.rate);
-      if (index === 0) graph.moveTo(x, y);
-      else graph.lineTo(x, y);
-    });
-    graph.strokePath();
   }
 
-  private headlineText(): string {
-    const state = this.state;
-    switch (state.phase) {
-      case 'countdown':
-        return `${Math.max(1, Math.ceil(state.timer))}`;
-      case 'finish':
-        return this.finishText();
-      default:
-        return LIGHT_WORD[state.phase];
-    }
+  protected override applyMute(muted: boolean): void {
+    this.audio?.setMuted(muted);
   }
 
-  private headlineColor(): string {
-    switch (this.state.phase) {
-      case 'green':
-        return '#2ed573';
-      case 'amber':
-        return '#ffa502';
-      case 'red':
-        return '#ff4757';
-      default:
-        return '#f1f3f8';
-    }
-  }
-
-  private finishText(): string {
-    const state = this.state;
-    if (!state.config.raced) return '연습 끝';
-
-    const winner = standings(state).find((racer) => racer.rank !== null);
-    if (!winner) return '완주자 없음';
-    const seconds = winner.finishedAt ?? state.clock;
-    if (this.mode !== 'solo') return `${this.nameOf(winner.id)} 승리`;
-    // ghostSeconds is still the record this run was raced against: the new one
-    // is only written to the registry, never applied mid-race.
-    return state.ghostSeconds === null || seconds <= state.ghostSeconds
-      ? `${seconds.toFixed(1)}초 — 최고 기록`
-      : `${seconds.toFixed(1)}초 (최고 ${state.ghostSeconds.toFixed(1)}초)`;
-  }
-
-  private modeLines(): string {
-    const config = this.state.config;
-    if (!config.raced) {
-      return (
-        `멈추기 연습 — 빨간불에 ${config.catchRateDegPerSec}°/s 아래로 내려가기까지 걸린 시간\n` +
-        `그래프: 최근 ${config.traceSeconds}초의 회전 속도, 빨간 가로선이 기준선`
-      );
-    }
-    if (this.mode !== 'solo') return `다 같이 — ${session.presentPlayers.length}대`;
-    return this.state.ghostSeconds === null
-      ? '혼자 — 이번 기록이 다음 판의 고스트가 됩니다'
-      : `혼자 — 고스트 ${this.state.ghostSeconds.toFixed(1)}초`;
-  }
-
-  /**
-   * The one line that always says what the game is waiting for.
-   *
-   * Being told "waiting for P3" beats a screen that has simply stopped, and
-   * under red it is the only place the number the player has to beat is
-   * written out.
-   */
-  private waitText(): string {
-    const waiting = this.waitingMessage();
-    if (waiting !== null) return waiting.replace('\n', ' — ');
-
-    const config = this.state.config;
-    const absent = session.players.filter((player) => !player.present);
-    const note =
-      absent.length === 0
-        ? ''
-        : `   ·   ${absent.map((player) => player.name).join(', ')} 연결 끊김 (기록 유지)`;
-
-    switch (this.state.phase) {
-      case 'countdown':
-        return `초록불이 켜지면 폰을 흔드세요${note}`;
-      case 'green':
-        return config.raced
-          ? `초록불 — 세게 흔들수록 빨리 갑니다${note}`
-          : `초록불 — 마음껏 흔드세요${note}`;
-      case 'amber':
-        return `노란불 — 곧 빨간불입니다, 지금 팔을 줄이세요${note}`;
-      case 'red':
-        return `빨간불 — ${config.catchRateDegPerSec}°/s 아래로 멈추세요${note}`;
-      default:
-        return `A: 다시   ·   10초 뒤 로비로 돌아갑니다${note}`;
-    }
-  }
-
-  private nameOf(playerId: number): string {
-    return session.players.find((player) => player.id === playerId)?.name ?? `P${playerId}`;
+  protected override dispose(): void {
+    this.audio?.dispose();
+    this.hud?.dispose();
+    this.world?.dispose();
+    this.audio = this.hud = this.extra = this.world = this.view = null;
   }
 }

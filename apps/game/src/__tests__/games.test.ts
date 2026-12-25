@@ -1,3 +1,4 @@
+import { MAX_PLAYERS } from '@phonemote/protocol';
 import { describe, expect, it } from 'vitest';
 import { GAMES, defaultMode, gameByKey, modeByKey, playersLabel } from '../games.js';
 
@@ -27,6 +28,7 @@ describe('the game registry', () => {
   it('describes every game for the menu', () => {
     for (const game of GAMES) {
       expect(game.title.length).toBeGreaterThan(0);
+      expect(game.name.length).toBeGreaterThan(0);
       expect(game.blurb.length).toBeGreaterThan(0);
       expect(playersLabel(game)).toMatch(/명/);
     }
@@ -53,9 +55,9 @@ describe('the game registry', () => {
       for (const mode of game.modes) {
         expect(mode.minPlayers, `${game.key}/${mode.key}`).toBeGreaterThanOrEqual(1);
         expect(mode.minPlayers, `${game.key}/${mode.key}`).toBeLessThanOrEqual(mode.maxPlayers);
-        // Four is the relay's slot limit, so a mode asking for five could never
-        // be started and would sit in the menu forever.
-        expect(mode.maxPlayers, `${game.key}/${mode.key}`).toBeLessThanOrEqual(4);
+        // The relay's slot limit, so a mode asking for more could never be
+        // started and would sit in the menu forever.
+        expect(mode.maxPlayers, `${game.key}/${mode.key}`).toBeLessThanOrEqual(MAX_PLAYERS);
       }
     }
   });

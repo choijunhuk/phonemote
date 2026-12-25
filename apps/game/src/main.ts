@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { webSetup } from '@phonemote/peer';
+import { seatAvatars } from './avatars.js';
 import { GAMES } from './games.js';
 import { PeerHost } from './net/peerHost.js';
 import { CalibrationScene } from './scenes/CalibrationScene.js';
@@ -23,6 +24,9 @@ window.addEventListener('error', (event) => session.reportError(event.error ?? e
 window.addEventListener('unhandledrejection', (event) => session.reportError(event.reason));
 
 const params = new URLSearchParams(window.location.search);
+
+// Before any scene listens, so that all of them find it settled.
+session.onPlayersChanged((players) => seatAvatars(players.map((player) => player.id)));
 
 if (WEB_BUILD) {
   // The page is the host (D60). It signals through the PhoneMote server and

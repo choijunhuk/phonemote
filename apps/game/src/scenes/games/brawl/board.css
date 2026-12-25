@@ -1,0 +1,235 @@
+/* Choosing a toy (board.ts). Same print as hud.css. */
+.bs {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 2.6);
+}
+
+.bs-box {
+  display: grid;
+  grid-template-columns: repeat(5, calc(var(--u) * 24));
+  gap: calc(var(--u) * 1.4);
+}
+
+.bs-toy,
+.bs-card {
+  position: relative;
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  border-radius: calc(var(--u) * 1.6);
+  box-shadow: calc(var(--u) * 0.7) calc(var(--u) * 0.8) 0 rgb(36 20 15 / 0.55);
+}
+
+.bs-toy {
+  height: calc(var(--u) * 18);
+  transition: transform 0.12s cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+
+.bs-toy .bh-portrait {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: calc(var(--u) * 1.1);
+  background: radial-gradient(circle at 50% 40%, #fff 0 18%, var(--tc) 72%);
+}
+
+.bs-toy .bh-portrait img {
+  object-fit: cover;
+  object-position: 50% 6%;
+}
+
+.bs-toy[data-picked] {
+  z-index: 1;
+  outline: calc(var(--u) * 0.9) solid var(--pc);
+  transform: scale(1.06);
+}
+
+.bs-toy[data-ready] .bh-portrait {
+  filter: saturate(0.5) brightness(0.82);
+}
+
+.bs-toy-name {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--ink);
+  border-radius: 0 0 calc(var(--u) * 1) calc(var(--u) * 1);
+  color: var(--paper);
+  font-size: calc(var(--u) * 2.4);
+  line-height: 1.35;
+  text-align: center;
+}
+
+.bs-tags {
+  position: absolute;
+  top: calc(var(--u) * -1.2);
+  left: calc(var(--u) * -1);
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 0.4);
+  width: calc(var(--u) * 26);
+}
+
+.bs-tag {
+  padding: 0 calc(var(--u) * 0.9);
+  background: var(--pc);
+  border: calc(var(--u) * 0.4) solid var(--ink);
+  border-radius: calc(var(--u) * 0.9);
+  font-size: calc(var(--u) * 2.3);
+}
+
+.bs-tag[data-ready] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.bs-cards {
+  display: flex;
+  gap: calc(var(--u) * 2);
+}
+
+.bs-card {
+  width: calc(var(--u) * 40);
+  height: calc(var(--u) * 26);
+}
+
+.bs-head {
+  display: flex;
+  gap: calc(var(--u) * 1);
+  align-items: center;
+  height: calc(var(--u) * 4.4);
+  padding: 0 calc(var(--u) * 1.2);
+  background: var(--pc);
+  border-bottom: var(--line) solid var(--ink);
+  border-radius: calc(var(--u) * 1) calc(var(--u) * 1) 0 0;
+  font-size: calc(var(--u) * 2.4);
+}
+
+.bs-seat {
+  padding: 0 calc(var(--u) * 0.8);
+  background: var(--ink);
+  border-radius: calc(var(--u) * 0.6);
+  color: var(--paper);
+}
+
+.bs-who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bs-body {
+  display: flex;
+  gap: calc(var(--u) * 1.2);
+  height: calc(100% - var(--u) * 4.4);
+  padding: calc(var(--u) * 1);
+}
+
+.bs-body .bh-portrait {
+  width: calc(var(--u) * 15);
+  background: radial-gradient(circle at 50% 40%, #fff 0 20%, var(--tc) 72%);
+}
+
+.bs-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.5);
+  justify-content: center;
+  min-width: 0;
+}
+
+.bs-name {
+  font-size: calc(var(--u) * 4);
+  font-weight: 900;
+  line-height: 1.05;
+}
+
+.bs-blurb {
+  height: calc(var(--u) * 4.6);
+  overflow: hidden;
+  font-size: calc(var(--u) * 1.85);
+  font-weight: 700;
+  line-height: 1.22;
+}
+
+.bs-stat {
+  display: grid;
+  grid-template-columns: calc(var(--u) * 7.4) repeat(5, 1fr);
+  gap: calc(var(--u) * 0.35);
+  align-items: center;
+  font-size: calc(var(--u) * 1.9);
+  white-space: nowrap;
+}
+
+.bs-block {
+  height: calc(var(--u) * 1.6);
+  border: calc(var(--u) * 0.3) solid var(--ink);
+  border-radius: calc(var(--u) * 0.4);
+  transform: skewX(-14deg);
+}
+
+.bs-block[data-on] {
+  background: var(--tomato);
+}
+
+.bs-stamp {
+  position: absolute;
+  top: calc(var(--u) * -0.9);
+  right: calc(var(--u) * -0.9);
+  padding: calc(var(--u) * 0.2) calc(var(--u) * 1.6);
+  background: #45d06a;
+  border: var(--line) solid var(--ink);
+  border-radius: calc(var(--u) * 1.2);
+  font-size: calc(var(--u) * 3);
+  font-weight: 900;
+  rotate: -4deg;
+}
+
+.bs-card[data-empty] {
+  display: grid;
+  background: rgb(255 244 220 / 0.55);
+  border-style: dashed;
+  box-shadow: none;
+  place-items: center;
+}
+
+.bs-empty {
+  font-size: calc(var(--u) * 2.4);
+  text-align: center;
+  white-space: pre-line;
+}
+
+/* What each toy stands in front of. */
+[data-key='bolt'] {
+  --tc: #ffd23f;
+}
+[data-key='mochi'] {
+  --tc: #ffb3c7;
+}
+[data-key='pepper'] {
+  --tc: #ff7a59;
+}
+[data-key='anchor'] {
+  --tc: #6cc4e0;
+}
+[data-key='prickle'] {
+  --tc: #e58fd0;
+}
+[data-key='scoop'] {
+  --tc: #9fe3cf;
+}
+[data-key='waddle'] {
+  --tc: #ffb066;
+}
+[data-key='rex'] {
+  --tc: #cfe86a;
+}
+[data-key='ginger'] {
+  --tc: #7fb2ff;
+}
+[data-key='carton'] {
+  --tc: #a9c3ff;
+}

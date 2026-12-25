@@ -216,3 +216,483 @@ button.start {
 .debug-fold[open] > summary {
   margin-bottom: 0.4rem;
 }
+
+/* action pad: the phone as a gamepad, over everything else */
+
+.action {
+  --accent: var(--player);
+  --shell: #2c3242;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas:
+    'bar bar'
+    'prompt prompt'
+    'stick buttons';
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  background: var(--bg);
+  border-top: 4px solid var(--accent);
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.action button {
+  font: inherit;
+  font-weight: 700;
+  color: var(--fg);
+  touch-action: none;
+}
+
+.action-bar {
+  grid-area: bar;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: 'styles info full home';
+  align-items: center;
+  gap: 8px;
+}
+
+.action-styles {
+  grid-area: styles;
+  display: flex;
+}
+
+.action-chip {
+  min-width: 64px;
+  height: 64px;
+  padding: 0 10px;
+  background: var(--panel);
+  border: 1px solid var(--shell);
+  border-radius: 14px;
+  font-size: 0.8rem;
+}
+
+.action-styles .action-chip:first-child {
+  border-radius: 14px 0 0 14px;
+}
+
+.action-styles .action-chip:last-child {
+  border-radius: 0 14px 14px 0;
+}
+
+.action .action-chip.selected {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.action-full {
+  grid-area: full;
+}
+
+.action-home {
+  grid-area: home;
+}
+
+.action-info {
+  grid-area: info;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  column-gap: 10px;
+  min-width: 0;
+  text-align: center;
+}
+
+.action-status {
+  flex-basis: 100%;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.action-status[data-state='joined'] {
+  color: var(--ok);
+}
+
+.action-status[data-state='reconnecting'],
+.action-status[data-state='failed'] {
+  color: #ffa502;
+}
+
+.action-headline {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.action-detail {
+  font-size: 2.6rem;
+  line-height: 1;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.action-detail[data-long] {
+  font-size: 1.4rem;
+  line-height: 1.2;
+  word-break: keep-all;
+}
+
+.action-prompt {
+  grid-area: prompt;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: white;
+  text-align: center;
+  font-weight: 800;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
+  animation: action-flash 0.6s steps(2, jump-none) infinite;
+}
+
+@keyframes action-flash {
+  50% {
+    filter: brightness(0.55);
+  }
+}
+
+.action-stick {
+  grid-area: stick;
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--panel);
+  border: 1px solid var(--shell);
+  touch-action: none;
+}
+
+/* Where to put the thumb, until it is there. */
+.stick-hint,
+.stick-base {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.stick-hint {
+  left: 50%;
+  top: 55%;
+  border: 2px dashed #454d63;
+}
+
+.stick-hint::after {
+  content: '';
+  position: absolute;
+  inset: 34px;
+  border-radius: 50%;
+  background: var(--shell);
+}
+
+.stick-base:not(.hidden) {
+  background: #11131a;
+  border: 3px solid var(--accent);
+}
+
+.action-stick:has(.stick-base:not(.hidden)) .stick-hint {
+  display: none;
+}
+
+.stick-knob {
+  position: absolute;
+  inset: 27px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #6a7390, #343b4f);
+  box-shadow: 0 6px 12px rgb(0 0 0 / 50%);
+}
+
+.action-buttons {
+  grid-area: buttons;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+
+.action-diamond {
+  position: relative;
+  width: min(100cqw, 100cqh, 380px);
+  aspect-ratio: 1;
+}
+
+.pad-button {
+  position: absolute;
+  width: max(64px, 33%);
+  aspect-ratio: 1;
+  padding: 4px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 30%, #3a4258, #222735);
+  border: 2px solid #454d63;
+  box-shadow: 0 5px 0 #0b0c10;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 1.15rem;
+}
+
+.pad-button.pad-minus {
+  left: 50%;
+  top: 17%;
+}
+
+.pad-button.pad-trigger {
+  left: 22%;
+  top: 50%;
+  width: max(72px, 42%);
+  border-color: var(--accent);
+  font-size: 1.35rem;
+}
+
+.pad-button.pad-a {
+  left: 82%;
+  top: 50%;
+}
+
+.pad-button.pad-b {
+  left: 50%;
+  top: 83%;
+}
+
+.pad-button.down,
+.action-home.down {
+  background: var(--accent);
+  border-color: var(--fg);
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #0b0c10;
+}
+
+@media (orientation: portrait) {
+  .action {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'bar'
+      'prompt'
+      'stick'
+      'buttons';
+  }
+
+  .action-bar {
+    grid-template-columns: auto 1fr auto auto;
+    grid-template-areas:
+      'styles . full home'
+      'info info info info';
+  }
+}
+
+/* One-handed: one big surface, two buttons under the thumb. */
+.action[data-layout='remote'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'bar'
+    'prompt'
+    'stick'
+    'buttons';
+}
+
+.action[data-layout='remote'] .action-stick.tapped {
+  animation: action-tap 0.2s;
+}
+
+@keyframes action-tap {
+  from {
+    background: var(--accent);
+  }
+}
+
+.action[data-layout='remote'] .action-buttons {
+  container-type: normal;
+  display: block;
+}
+
+.action[data-layout='remote'] .action-diamond {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  aspect-ratio: auto;
+}
+
+.action[data-layout='remote'] .pad-button {
+  position: static;
+  flex: 1;
+  width: auto;
+  height: 88px;
+  aspect-ratio: auto;
+  translate: none;
+  border-radius: 22px;
+}
+
+.action[data-layout='remote'] .pad-button.pad-trigger {
+  flex: 2;
+}
+
+/*
+ * Held sideways in both hands: a thumb button at each short edge, nothing to
+ * drag. Buttons and words are placed against the pad itself, in shares of it,
+ * so the same rules serve the rotated case below.
+ */
+.action-wheel {
+  display: none;
+}
+
+.action[data-layout='wheel'] {
+  display: block;
+}
+
+.action[data-layout='wheel'] .action-stick {
+  display: none;
+}
+
+.action[data-layout='wheel'] .action-bar {
+  display: flex;
+  justify-content: center;
+}
+
+.action[data-layout='wheel'] .action-info,
+.action[data-layout='wheel'] .action-prompt {
+  position: absolute;
+  left: 28%;
+  right: 32%;
+}
+
+.action[data-layout='wheel'] .action-prompt {
+  top: 80px;
+}
+
+.action[data-layout='wheel'] .action-info {
+  top: 118px;
+  bottom: 80px;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+/* A clipped element may shrink to nothing in a column; the headline must not. */
+.action[data-layout='wheel'] .action-info > * {
+  flex-shrink: 0;
+}
+
+.action[data-layout='wheel'] .action-status {
+  flex-basis: auto;
+}
+
+.action[data-layout='wheel'] .action-headline {
+  font-size: 1.5rem;
+}
+
+.action[data-layout='wheel'] .action-detail {
+  font-size: 3.6rem;
+}
+
+.action[data-layout='wheel'] .action-detail[data-long] {
+  font-size: 1.8rem;
+}
+
+.action[data-layout='wheel'] .action-wheel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* A rim, a hub and three spokes. */
+.wheel-ring {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 4px solid #454d63;
+  background:
+    radial-gradient(circle, #6a7390 0 5px, transparent 6px),
+    linear-gradient(#454d63 0 0) center / 100% 3px no-repeat,
+    linear-gradient(#454d63 0 0) bottom / 3px 50% no-repeat;
+}
+
+.action[data-layout='wheel'] .action-buttons,
+.action[data-layout='wheel'] .action-diamond {
+  display: contents;
+}
+
+.action[data-layout='wheel'] .pad-button {
+  top: auto;
+  left: auto;
+  bottom: 10px;
+  aspect-ratio: auto;
+  translate: none;
+  border-radius: 32px;
+}
+
+.action[data-layout='wheel'] .pad-trigger {
+  right: 12px;
+  width: 30%;
+  height: calc(100% - 96px);
+  font-size: 2rem;
+}
+
+.action[data-layout='wheel'] .pad-b {
+  left: 12px;
+  width: 26%;
+  height: 46%;
+  font-size: 1.6rem;
+}
+
+.action[data-layout='wheel'] .pad-a {
+  left: 12px;
+  bottom: calc(46% + 24px);
+  width: 22%;
+  height: calc(54% - 108px);
+  min-height: 64px;
+  border-radius: 24px;
+}
+
+.action[data-layout='wheel'] .pad-minus {
+  left: calc(50% - 48px);
+  width: 96px;
+  height: 64px;
+  border-radius: 18px;
+  font-size: 0.9rem;
+}
+
+.action .pad-button.blank {
+  visibility: hidden;
+}
+
+/*
+ * Rotation lock can leave the page upright while the phone is held as a wheel,
+ * its top edge to the left. Draw the pad turned to match; the insets turn with
+ * it (the pad's top is the screen's right).
+ */
+@media (orientation: portrait) {
+  .action[data-layout='wheel'] {
+    inset: 0 auto auto 100%;
+    width: 100dvh;
+    height: 100dvw;
+    transform-origin: top left;
+    transform: rotate(90deg);
+    padding: max(8px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-top));
+  }
+
+  /* Held the other way round, top edge to the right: the pad's top is the screen's left. */
+  .action[data-layout='wheel'][data-flipped] {
+    inset: 100% auto auto 0;
+    transform: rotate(-90deg);
+    padding: max(8px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom));
+  }
+}

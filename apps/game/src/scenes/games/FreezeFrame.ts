@@ -1,23 +1,29 @@
-import type Phaser from 'phaser';
-import { session } from '../../session.js';
-import { BaseGameScene } from './BaseGameScene.js';
-import type { GameAction } from '../../input/types.js';
-import type { CanonicalVector } from '../../input/types.js';
-import { sfx } from '../../ui/audio.js';
+import { avatarOf } from '../../avatars.js';
+import type { CanonicalVector, GameAction } from '../../input/types.js';
+import { session, type ControllerView, type SessionPlayer } from '../../session.js';
+import { FIGHTER_KEYS } from './brawl/types.js';
+import { ToyScene } from './layer.js';
+import type { FreezeHud, Gauge } from './freeze/hud.js';
+import type { FreezeView } from './freeze/view.js';
 import {
   alivePlayers,
   calibrate,
   createFreeze,
   everyoneReady,
-  holdProgress,
+  findPlayer,
   leader,
   readPose,
   startRound,
   stepFreeze,
   syncPlayers,
   type FreezeEvent,
+  type FreezePlayer,
   type FreezeState,
 } from './freezeState.js';
+import { places } from './seats.js';
+import type { TableAudio } from './table/audio.js';
+import type { CardInfo, ResultRow, TableHud } from './table/hud.js';
+import type { ToyWorld } from './table/world.js';
 
 /**
  * Freeze Frame: the screen calls a pose, everyone has to hold it.
@@ -29,7 +35,7 @@ import {
  * the one thing Chrome cannot tell us. All it reads is which way gravity
  * points, which is the most trustworthy number in the whole system.
  *
- * It is also the first thing here that four phones play at once.
+ * It is also the first thing here that a whole room plays at once.
  *
  * The rules live in freezeState.ts; this draws them (ARCHITECTURE.md 8).
  */
@@ -43,30 +49,20 @@ const TOLERANCE_PRACTICE = 40;
 /** Above this the lives are not a count any more, they are "no limit". */
 const MAX_HEART_GLYPHS = 6;
 
-interface Card {
-  readonly container: Phaser.GameObjects.Container;
-  readonly nameText: Phaser.GameObjects.Text;
-  readonly scoreText: Phaser.GameObjects.Text;
-  readonly heartText: Phaser.GameObjects.Text;
-  readonly meter: Phaser.GameObjects.Rectangle;
-  readonly color: string;
-}
-
-export class FreezeFrame extends BaseGameScene {
+export class FreezeFrame extends ToyScene {
   private state: FreezeState = createFreeze();
-  private readonly cards = new Map<number, Card>();
-  private poseText!: Phaser.GameObjects.Text;
-  private phaseText!: Phaser.GameObjects.Text;
-  private timerBar!: Phaser.GameObjects.Rectangle;
-  private freezeBar!: Phaser.GameObjects.Rectangle;
+  private world: ToyWorld | null = null;
+  private view: FreezeView | null = null;
+  private hud: TableHud | null = null;
+  private extra: FreezeHud | null = null;
+  private audio: TableAudio | null = null;
+  private ticked = 0;
 
   constructor() {
     super('freeze-frame');
   }
 
-  protected build(): void {
-    const { width, height } = this.scale;
-
+  protected override async boot(layer: HTMLElement): Promise<void> {
     // A restarted scene is the same object with the same fields. Without a
     // fresh state the second game began at the last one's round number and
     // tolerance, with its calibration prompt already timed out — which looks
@@ -79,56 +75,49 @@ export class FreezeFrame extends BaseGameScene {
       this.mode === 'practice'
         ? createFreeze({ hearts: 999, toleranceFloor: TOLERANCE_PRACTICE, freezeMsEnd: 600 })
         : createFreeze();
-    this.cards.clear();
+    this.ticked = 0;
+    this.sync();
 
-    this.add
-      .text(width / 2, 24, 'FREEZE FRAME', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '34px',
-        color: '#f1f3f8',
-      })
-      .setOrigin(0.5, 0);
+    const [{ ToyWorld }, { FreezeView }, { TableHud }, { FreezeHud }, { TableAudio }] = await Promise.all([
+      import('./table/world.js'),
+      import('./freeze/view.js'),
+      import('./table/hud.js'),
+      import('./freeze/hud.js'),
+      import('./table/audio.js'),
+    ]);
+    if (!layer.isConnected) return;
+    const world = new ToyWorld(layer);
+    const hud = new TableHud(layer, '찰칵!');
+    this.world = world;
+    this.hud = hud;
+    this.audio = new TableAudio();
+    hud.progress(0);
+    await world.load(FIGHTER_KEYS, (done) => hud.progress(done));
+    if (this.world !== world) return;
+    this.extra = new FreezeHud(hud);
+    this.view = new FreezeView(world);
+    hud.progress(null);
+  }
 
-    this.poseText = this.add
-      .text(width / 2, height * 0.28, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '76px',
-        color: '#2ed573',
-        align: 'center',
-      })
-      .setOrigin(0.5);
+  protected override onLoaded(): void {
+    this.onRoster();
+    this.audio?.music('focus');
+  }
 
-    this.phaseText = this.add
-      .text(width / 2, height * 0.42, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '26px',
-        color: '#c3c9d6',
-        align: 'center',
-      })
-      .setOrigin(0.5);
+  /**
+   * Scores, grips and lives live in the state, which keeps every player it
+   * already knows: somebody joining must not cost the rest of the room its game.
+   */
+  private sync(): void {
+    syncPlayers(
+      this.state,
+      session.players.map((player) => ({ id: player.id, present: player.present })),
+    );
+  }
 
-    // Two bars: how long is left, and how much of the hold is done. The second
-    // is the whole point of the game, so it cannot be invisible.
-    this.add.rectangle(width / 2, height * 0.52, width * 0.6, 8, 0x232838);
-    this.timerBar = this.add
-      .rectangle(width * 0.2, height * 0.52, width * 0.6, 8, 0x3742fa)
-      .setOrigin(0, 0.5);
-    this.freezeBar = this.add
-      .rectangle(width * 0.2, height * 0.52 + 14, width * 0.6, 6, 0x2ed573)
-      .setOrigin(0, 0.5)
-      .setScale(0, 1);
-
-    this.add
-      .text(width / 2, height - 20, 'HOME/ESC: 로비', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '24px',
-        color: '#98a0b3',
-      })
-      .setOrigin(0.5, 1);
-
-    this.rebuildCards();
-
-    this.onCleanup(session.onPlayersChanged(() => this.rebuildCards()));
+  protected override onRoster(): void {
+    this.sync();
+    this.view?.cast(session.players.map((player) => ({ id: player.id, key: avatarOf(player.id), color: player.color })));
   }
 
   protected override onGameAction(action: GameAction): void {
@@ -143,15 +132,20 @@ export class FreezeFrame extends BaseGameScene {
     if (action.button === 'A') this.pressA(action.playerId);
   }
 
-  protected override teardown(): void {
-    this.cards.clear();
+  protected override play(dt: number): void {
+    this.onEvents(stepFreeze(this.state, dt, this.time.now));
+    this.syncGrips();
+    this.countDown();
+    if (this.state.phase === 'over') this.returnToLobbyAfter(10);
+    this.report();
   }
 
-  protected step(dt: number): void {
-    this.play(stepFreeze(this.state, dt, this.time.now));
-    this.syncGrips();
-    this.render();
-    if (this.state.phase === 'over') this.returnToLobbyAfter(10);
+  private countDown(): void {
+    const { phase, timer } = this.state;
+    const left = phase === 'holding' ? Math.ceil(timer) : 0;
+    if (left === this.ticked) return;
+    this.ticked = left;
+    if (left === 1) this.audio?.play('tick');
   }
 
   /**
@@ -177,32 +171,38 @@ export class FreezeFrame extends BaseGameScene {
   }
 
   /** Sound and vibration, which are the only things the rules cannot do. */
-  private play(events: readonly FreezeEvent[]): void {
+  private onEvents(events: readonly FreezeEvent[]): void {
     for (const event of events) {
       switch (event.kind) {
         case 'lock':
           session.vibrate(event.playerId, [40]);
-          sfx.tick();
+          this.audio?.play('coin');
+          this.view?.locked(event.playerId, event.points);
           session.log(`고정 P${event.playerId} +${event.points}`);
           break;
         case 'miss':
           // Two short pulses for a miss, one long one for being knocked out:
           // the phone is where the player is looking, not the screen.
           session.vibrate(event.playerId, event.out ? [200] : [25, 60, 25]);
+          this.view?.missed(event.playerId, event.out);
           break;
         case 'reveal':
-          if (event.locked > 0) sfx.point();
-          else sfx.whiff();
+          this.audio?.play('shutter');
+          this.audio?.play(event.locked > 0 ? 'great' : 'aww');
+          this.extra?.snap();
+          this.hud?.call('찰칵!', event.locked > 0 ? 'sun' : 'bad', `${event.locked}명 성공`);
           break;
         case 'round':
-          sfx.tick();
+          this.audio?.play('pick');
           session.log(
             `${event.round}라운드 ${this.state.pose.key} ` +
               `허용 ${this.state.tolerance.toFixed(0)}°`,
           );
           break;
         default:
-          sfx.win();
+          this.audio?.music('results');
+          this.audio?.play('cheer');
+          this.view?.celebrate();
           break;
       }
     }
@@ -211,157 +211,207 @@ export class FreezeFrame extends BaseGameScene {
   /** A does double duty: set your grip before the game, restart it after. */
   private pressA(playerId: number): void {
     if (this.state.phase === 'over') {
-      this.scene.restart();
+      // The mode has to be handed back, or a rematch turns into the practice drill.
+      this.scene.restart({ mode: this.mode });
       return;
     }
     if (!calibrate(this.state, playerId, true)) {
-      if (this.state.flatWarning === playerId) session.vibrate(playerId, [25, 60, 25]);
+      if (this.state.flatWarning === playerId) {
+        session.vibrate(playerId, [25, 60, 25]);
+        this.audio?.play('bad');
+      }
       return;
     }
     session.vibrate(playerId, [30]);
+    this.audio?.play('good');
     session.log(`기준 자세 P${playerId}`);
     if (this.state.phase === 'ready' && everyoneReady(this.state)) {
-      this.play(startRound(this.state));
+      this.onEvents(startRound(this.state));
     }
   }
 
-  private rebuildCards(): void {
-    const { width, height } = this.scale;
-    for (const card of this.cards.values()) card.container.destroy();
-    this.cards.clear();
+  protected override draw(dt: number): void {
+    const { world, hud, view, extra, state } = this;
+    if (!world || !hud || !view || !extra) return;
+    view.update(dt, state);
 
-    const players = session.players;
-    // Scores, grips and lives live in the state, which keeps every player it
-    // already knows: somebody joining must not cost the rest of the room its
-    // game, which is what rebuilding the roster from scratch used to do.
-    syncPlayers(
-      this.state,
-      players.map((player) => ({ id: player.id, present: player.present })),
-    );
+    const { phase } = state;
+    const waiting = session.players.length === 0;
+    this.showWaiting(waiting ? '폰을 연결해 줘' : null);
+    if (phase === 'over') {
+      hud.showResults(this.winnerLine(), this.results(), world.portraits);
+    } else {
+      hud.banner(
+        phase === 'ready' ? '기준 자세 잡기' : state.pose.label,
+        phase === 'ready'
+          ? '편하게 든 그 자세가 기준!'
+          : `${state.round}라운드 · ${(state.freezeMs / 1000).toFixed(1)}초 버티기 · 오차 ${state.tolerance.toFixed(0)}°`,
+      );
+      hud.showCards(this.cards(), world.portraits);
+    }
+    hud.hint(phase === 'over' ? null : this.hintText());
+    extra.timer(phase === 'holding' ? Math.max(0, state.timer / state.config.roundSeconds) : null);
+    // Once the picture is taken, the word for it stands where the label was.
+    extra.target(phase === 'over' || phase === 'reveal' ? null : world.onScreen(view.targetAnchor()));
+    extra.show(phase === 'over' ? [] : this.gauges(world, view));
+    world.render(dt);
+  }
 
-    players.forEach((player, index) => {
-      const color = Number(`0x${player.color.slice(1)}`);
-      const cardWidth = Math.min(260, (width * 0.9) / Math.max(1, players.length));
-      const x = width / 2 + (index - (players.length - 1) / 2) * (cardWidth + 16);
-
-      const panel = this.add.rectangle(0, 0, cardWidth, 132, 0x171b24).setStrokeStyle(2, color);
-      const nameText = this.add
-        .text(0, -44, player.name, {
-          fontFamily: 'system-ui, sans-serif',
-          fontSize: '24px',
+  private gauges(world: ToyWorld, view: FreezeView): Gauge[] {
+    const { state } = this;
+    return session.players.flatMap((player) => {
+      const at = view.anchor(player.id);
+      const mine = findPlayer(state, player.id);
+      if (!at || !mine) return [];
+      const holding = mine.held && !mine.locked;
+      return [
+        {
+          id: player.id,
           color: player.color,
-        })
-        .setOrigin(0.5);
-      const scoreText = this.add
-        .text(0, -8, '0', {
-          fontFamily: 'ui-monospace, monospace',
-          fontSize: '28px',
-          color: '#f1f3f8',
-        })
-        .setOrigin(0.5);
-      const heartText = this.add
-        .text(0, 24, '', {
-          fontFamily: 'system-ui, sans-serif',
-          fontSize: '24px',
-          color: '#ff4757',
-        })
-        .setOrigin(0.5);
-      const meterTrack = this.add.rectangle(0, 52, cardWidth - 40, 10, 0x232838);
-      const meter = this.add
-        .rectangle(-(cardWidth - 40) / 2, 52, cardWidth - 40, 10, color)
-        .setOrigin(0, 0.5);
-
-      const container = this.add.container(x, height * 0.76, [
-        panel,
-        nameText,
-        scoreText,
-        heartText,
-        meterTrack,
-        meter,
-      ]);
-      this.cards.set(player.id, {
-        container,
-        nameText,
-        scoreText,
-        heartText,
-        meter,
-        color: player.color,
-      });
+          text: this.gaugeText(mine),
+          fill: mine.locked ? 1 : holding ? Math.min(1, (mine.dwell * 1000) / state.freezeMs) : mine.closeness,
+          good: mine.locked || holding || (state.phase === 'ready' && mine.reference !== null),
+          ...world.onScreen(at),
+        },
+      ];
     });
   }
 
-  private render(): void {
-    const { phase } = this.state;
-    this.poseText.setText(phase === 'over' ? '끝!' : phase === 'ready' ? '준비' : this.state.pose.label);
-
-    const locked = this.state.players.filter((player) => player.locked).length;
-    this.phaseText.setText(this.phaseMessage(locked));
-
-    // The hold in progress, shown while it happens rather than announced after.
-    this.freezeBar.setScale(phase === 'holding' ? holdProgress(this.state) : 0, 1);
-    this.timerBar
-      .setVisible(phase === 'holding')
-      .setScale(Math.max(0, this.state.timer / this.state.config.roundSeconds), 1);
-
-    for (const player of this.state.players) {
-      const card = this.cards.get(player.id);
-      if (!card) continue;
-      const detail = !player.reference
-        ? 'A를 누르세요'
-        : player.out
-          ? '탈락'
-          : player.locked
-            ? `성공 +${player.lockPoints}`
-            : `${player.offBy.toFixed(0)}°`;
-      card.scoreText.setText(`${player.score}   ${detail}`);
-      // Practice gives out effectively unlimited lives, and repeating the
-      // glyph that many times draws a solid red bar across the card.
-      card.heartText.setText(
-        player.hearts > MAX_HEART_GLYPHS ? '연습' : '♥'.repeat(Math.max(0, player.hearts)),
-      );
-      card.meter.setFillStyle(player.locked ? 0x2ed573 : Number(`0x${card.color.slice(1)}`));
-      card.meter.setScale(player.locked ? 1 : player.closeness, 1);
-      card.container.setAlpha(player.out ? 0.4 : 1);
-      card.nameText.setColor(player.locked ? '#2ed573' : card.color);
-    }
-
-    const angles = this.state.players
-      .map((player) => `P${player.id} ${player.offBy.toFixed(0)}°`)
-      .join(' ');
-    session.status =
-      `freeze-frame ${phase}  라운드 ${this.state.round}  자세 ${this.state.pose.key}  ` +
-      `허용 ${this.state.tolerance.toFixed(0)}°  ` +
-      `유지 ${(this.state.freezeMs / 1000).toFixed(1)}s  ${angles}`;
+  private gaugeText(player: FreezePlayer): string {
+    if (!player.present) return '연결 끊김';
+    if (player.out) return '탈락';
+    if (!player.reference) return this.state.flatWarning === player.id ? '세워 줘!' : 'A 누르기';
+    if (this.state.phase === 'ready') return '준비 완료';
+    if (player.locked) return `성공 +${player.lockPoints}`;
+    if (this.state.phase === 'reveal') return '놓쳤다';
+    const off = `${player.offBy.toFixed(0)}°`;
+    return player.held ? `버텨! ${off}` : off;
   }
 
-  private phaseMessage(locked: number): string {
-    if (this.state.players.length === 0) return '폰을 연결하세요 (?fake=1 로 키보드 사용)';
-    const waiting = this.state.players.filter((player) => !player.reference).length;
-    switch (this.state.phase) {
-      case 'ready':
-        return this.state.flatWarning === null
-          ? `편한 자세로 폰을 들고 A — ${waiting}명 남음 (그 자세가 기준이 됩니다)`
-          : `P${this.state.flatWarning}: 폰을 세워서 들고 다시 A (눕히면 기울이기 자세가 안 나옵니다)`;
-      case 'holding':
-        return (
-          `${(this.state.freezeMs / 1000).toFixed(1)}초 동안 유지 — ` +
-          `${locked}/${alivePlayers(this.state).length} 성공   ` +
-          `(허용 ${this.state.tolerance.toFixed(0)}°)`
-        );
-      case 'reveal':
-        return `${this.state.round}라운드 결과 — ${locked}명 성공`;
+  private cards(): CardInfo[] {
+    const practice = this.mode === 'practice';
+    return session.players.flatMap((player) => {
+      const mine = findPlayer(this.state, player.id);
+      if (!mine) return [];
+      return [
+        {
+          id: player.id,
+          key: avatarOf(player.id),
+          name: player.name,
+          color: player.color,
+          main: `${mine.score}점`,
+          sub: mine.out
+            ? '탈락'
+            : practice || mine.hearts > MAX_HEART_GLYPHS
+              ? '연습'
+              : '♥'.repeat(Math.max(0, mine.hearts)),
+          out: mine.out || !mine.present,
+        },
+      ];
+    });
+  }
+
+  private results(): ResultRow[] {
+    const ranked = [...this.state.players].sort((a, b) => b.score - a.score);
+    const place = places(ranked, (a, b) => a.score === b.score);
+    return ranked.map((mine, i) => {
+      const player = session.players.find((other) => other.id === mine.id);
+      return {
+        id: mine.id,
+        place: place[i]!,
+        key: avatarOf(mine.id),
+        name: player?.name ?? `P${mine.id}`,
+        color: player?.color ?? '#ffc61a',
+        main: `${mine.score}점`,
+        sub: mine.out ? '탈락' : `남은 ♥ ${mine.hearts}`,
+      };
+    });
+  }
+
+  private hintText(): string {
+    const { state } = this;
+    if (state.players.length === 0) return '폰을 연결해 줘 (?fake=1 로 키보드 사용)';
+    const waiting = state.players.filter((player) => player.present && !player.reference).length;
+    switch (state.phase) {
+      case 'ready': {
+        const flat = state.flatWarning;
+        if (flat !== null) return `P${flat}: 폰을 세워서 들고 다시 A (눕히면 기울이기 자세가 안 나와)`;
+        const auto = Math.max(0, Math.ceil(state.config.autoCalibrateSeconds - state.readyFor));
+        return `폰을 편하게 들고 A · ${waiting}명 남음 · ${auto}초 뒤 자동`;
+      }
+      case 'holding': {
+        const locked = state.players.filter((player) => player.locked).length;
+        return `폰을 흰 틀에 맞추고 그대로! · ${locked}/${alivePlayers(state).length}명 성공`;
+      }
       default:
-        return `${this.winnerLine()}   ·   A: 다시`;
+        return `${state.round}라운드 결과`;
     }
   }
 
   private winnerLine(): string {
     const best = leader(this.state);
-    if (!best) return '';
-    const card = this.cards.get(best.id);
-    const name = card?.nameText.text ?? `P${best.id}`;
-    return this.state.players.length === 1
-      ? `${this.state.round - 1}라운드 버팀 — ${best.score}점`
-      : `${name} 승리 — ${best.score}점`;
+    if (!best) return '끝!';
+    if (this.state.players.length === 1) return `${this.state.round - 1}라운드 버팀! ${best.score}점`;
+    if (this.state.players.some((other) => other !== best && other.score === best.score)) return '동점!';
+    const name = session.players.find((player) => player.id === best.id)?.name ?? `P${best.id}`;
+    return `${name} 승리!`;
+  }
+
+  protected override phoneView(player: SessionPlayer): ControllerView {
+    const mine = findPlayer(this.state, player.id);
+    const base = { pad: 'classic', accent: player.color } as const;
+    switch (this.state.phase) {
+      case 'ready':
+        return {
+          ...base,
+          labels: { A: '기준 잡기' },
+          headline: mine?.reference ? '준비 완료' : this.state.flatWarning === player.id ? '폰을 세워 줘' : '편하게 들고 A',
+          detail: '그 자세가 기준',
+        };
+      case 'over':
+        return { ...base, labels: { A: '다시' }, headline: `${mine?.score ?? 0}점`, detail: 'A: 한 번 더' };
+      default: {
+        if (!mine || mine.out) return { ...base, headline: '탈락', detail: '구경하기' };
+        const reveal = this.state.phase === 'reveal';
+        return {
+          ...base,
+          accent: mine.locked || (mine.held && !reveal) ? '#2ed573' : player.color,
+          headline: this.state.pose.label,
+          detail: mine.locked ? `성공 +${mine.lockPoints}` : reveal ? '놓쳤다' : mine.held ? '그대로 버텨!' : '맞춰 봐',
+        };
+      }
+    }
+  }
+
+  private report(): void {
+    const { state } = this;
+    const angles = state.players.map((player) => `P${player.id} ${player.offBy.toFixed(0)}°`).join(' ');
+    session.status =
+      `freeze-frame ${state.phase}  라운드 ${state.round}  자세 ${state.pose.key}  ` +
+      `허용 ${state.tolerance.toFixed(0)}°  ` +
+      `유지 ${(state.freezeMs / 1000).toFixed(1)}s  ${angles}`;
+  }
+
+  override debugState(): unknown {
+    return {
+      scene: this.scene.key,
+      mode: this.mode,
+      phase: this.state.phase,
+      round: this.state.round,
+      players: this.state.players.length,
+      stats: this.world?.stats() ?? null,
+    };
+  }
+
+  protected override applyMute(muted: boolean): void {
+    this.audio?.setMuted(muted);
+  }
+
+  protected override dispose(): void {
+    this.view?.dispose();
+    this.audio?.dispose();
+    this.hud?.dispose();
+    this.world?.dispose();
+    this.audio = this.hud = this.extra = this.world = this.view = null;
   }
 }

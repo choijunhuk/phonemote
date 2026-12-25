@@ -1,4 +1,4 @@
-import { BUTTON, type ButtonName, type SensorFrame } from '@phonemote/protocol';
+import { BUTTON, SENSOR_FLAG, type ButtonName, type SensorFrame } from '@phonemote/protocol';
 import { ComplementaryFilter, type FusionOptions } from './ComplementaryFilter.js';
 import { GyroBias } from './GyroBias.js';
 import { Stillness, type StillnessOptions } from './Stillness.js';
@@ -50,6 +50,8 @@ export interface InputMapperConfig {
    * a point where it turns around.
    */
   readonly stroke?: StrokeOptions | boolean;
+  /** Report the phone's thumb stick on every frame. */
+  readonly stick?: boolean;
 }
 
 export interface PlayerInputState {
@@ -212,6 +214,18 @@ export class InputMapper {
   update(frame: SensorFrame): GameAction[] {
     const state = this.stateFor(frame.playerId);
     const actions: GameAction[] = [];
+
+    // The stick is touch, not motion, so a stalled sensor must not freeze it:
+    // it goes out on every frame, ahead of the edges it may be steering.
+    if (this.config.stick === true) {
+      actions.push({
+        kind: 'stick',
+        playerId: frame.playerId,
+        x: frame.stickX,
+        y: frame.stickY,
+        wand: (frame.flags & SENSOR_FLAG.WAND) !== 0,
+      });
+    }
 
     // Buttons come from the touchscreen, not the motion sensor, so they are
     // still meaningful on a frame whose sensor reading is a repeat.

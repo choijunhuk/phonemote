@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   BUTTON,
+  SENSOR_FIELD,
   SENSOR_FLAG,
   SENSOR_FRAME_BYTES,
   SENSOR_FRAME_BYTES_V1,
+  SENSOR_FRAME_BYTES_V2,
   SENSOR_FRAME_VERSION,
 } from '../constants.js';
 import { decodeSensor, encodeSensor, MalformedSensorFrameError } from '../binary.js';
@@ -31,6 +33,8 @@ function makeFrame(overrides: Partial<SensorFrame> = {}): SensorFrame {
     screenOrientation: 1,
     version: SENSOR_FRAME_VERSION,
     motionSeq: 4242,
+    stickX: 0.5,
+    stickY: -0.25,
     flags: SENSOR_FLAG.LINEAR_ACCEL | SENSOR_FLAG.ROTATION_RATE | SENSOR_FLAG.ORIENTATION,
     ...overrides,
   };
@@ -43,6 +47,8 @@ function expectFrameEqual(actual: SensorFrame, expected: SensorFrame): void {
   expect(actual.screenOrientation).toBe(expected.screenOrientation);
   expect(actual.motionSeq).toBe(expected.motionSeq);
   expect(actual.flags).toBe(expected.flags);
+  expectFloat32Equal(actual.stickX, expected.stickX);
+  expectFloat32Equal(actual.stickY, expected.stickY);
   expectFloat32Equal(actual.timestamp, expected.timestamp);
   for (const axis of ['alpha', 'beta', 'gamma'] as const) {
     expectFloat32Equal(actual.orientation[axis], expected.orientation[axis]);
@@ -54,9 +60,9 @@ function expectFrameEqual(actual: SensorFrame, expected: SensorFrame): void {
 }
 
 describe('sensor frame codec', () => {
-  it('encodes to exactly 68 bytes', () => {
+  it('encodes to exactly 76 bytes', () => {
     expect(encodeSensor(makeFrame()).byteLength).toBe(SENSOR_FRAME_BYTES);
-    expect(SENSOR_FRAME_BYTES).toBe(68);
+    expect(SENSOR_FRAME_BYTES).toBe(76);
   });
 
   it('stamps the current format version', () => {
@@ -74,6 +80,47 @@ describe('sensor frame codec', () => {
     expect(decoded.flags).toBe(0);
     // No event counter existed, so it cannot claim to detect a stall.
     expect(decoded.motionSeq).toBe(99);
+  });
+
+  it('decodes a v2 frame with the stick centred', () => {
+    const v2 = encodeSensor(makeFrame({ motionSeq: 7 })).slice(0, SENSOR_FRAME_BYTES_V2);
+    // What a v2 phone wrote into the version field.
+    new DataView(v2).setFloat32(14 * 4, 2, true);
+
+    const decoded = decodeSensor(v2);
+    expect(decoded.version).toBe(2);
+    expect(decoded.motionSeq).toBe(7);
+    expect([decoded.stickX, decoded.stickY]).toEqual([0, 0]);
+  });
+
+  it('decodes a v1 frame with the stick centred', () => {
+    const v1 = encodeSensor(makeFrame()).slice(0, SENSOR_FRAME_BYTES_V1);
+    const decoded = decodeSensor(v1);
+    expect([decoded.stickX, decoded.stickY]).toEqual([0, 0]);
+  });
+
+  it('clamps the stick to -1..1 and turns NaN into 0', () => {
+    const decode = (stickX: number, stickY: number): number[] => {
+      const frame = decodeSensor(encodeSensor(makeFrame({ stickX, stickY })));
+      return [frame.stickX, frame.stickY];
+    };
+    expect(decode(5, -5)).toEqual([1, -1]);
+    expect(decode(Infinity, -Infinity)).toEqual([1, -1]);
+    expect(decode(Number.NaN, 1)).toEqual([0, 1]);
+  });
+
+  it('never lets a NaN or an Infinity through', () => {
+    for (const poison of [Number.NaN, Infinity, -Infinity]) {
+      const bytes = encodeSensor(makeFrame());
+      const view = new DataView(bytes);
+      for (let field = 0; field < bytes.byteLength / 4; field += 1) {
+        if (field !== SENSOR_FIELD.screenOrientation) view.setFloat32(field * 4, poison, true);
+      }
+      const { orientation, rotationRate, acceleration, ...rest } = decodeSensor(bytes);
+      for (const value of Object.values({ ...rest, ...acceleration, a: orientation.alpha, b: orientation.beta, c: orientation.gamma, d: rotationRate.alpha, e: rotationRate.beta, f: rotationRate.gamma })) {
+        expect(Number.isFinite(value)).toBe(true);
+      }
+    }
   });
 
   it('round-trips a frame', () => {

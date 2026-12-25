@@ -2,6 +2,7 @@ import {
   SENSOR_FIELD,
   SENSOR_FRAME_BYTES,
   SENSOR_FRAME_BYTES_V1,
+  SENSOR_FRAME_BYTES_V2,
   SENSOR_FRAME_FIELDS,
   SENSOR_FRAME_VERSION,
 } from './constants.js';
@@ -45,6 +46,8 @@ export function encodeSensor(frame: SensorFrame): ArrayBuffer {
   put(SENSOR_FIELD.version, SENSOR_FRAME_VERSION);
   put(SENSOR_FIELD.motionSeq, frame.motionSeq);
   put(SENSOR_FIELD.flags, frame.flags);
+  put(SENSOR_FIELD.stickX, frame.stickX);
+  put(SENSOR_FIELD.stickY, frame.stickY);
 
   return buffer;
 }
@@ -56,22 +59,36 @@ export class MalformedSensorFrameError extends Error {
   }
 }
 
+/** Far beyond any reading or clock, and small enough to square and add. */
+const LARGEST = 1e12;
+
+/** The stick arrives from a stranger's phone: never trust its range. */
+function stickValue(value: number): number {
+  return Math.min(1, Math.max(-1, value));
+}
+
 /**
- * Accepts v2 (68 byte) and v1 (56 byte) frames. v1 exists so traces recorded
- * before the format grew stay readable; its missing fields take defaults that
- * say "this frame cannot tell you".
+ * Accepts v3 (76 byte), v2 (68 byte) and v1 (56 byte) frames. The older ones
+ * exist so traces recorded before the format grew stay readable; their missing
+ * fields take defaults that say "this frame cannot tell you".
  */
 export function decodeSensor(buffer: ArrayBuffer): SensorFrame {
   const isV1 = buffer.byteLength === SENSOR_FRAME_BYTES_V1;
-  if (!isV1 && buffer.byteLength !== SENSOR_FRAME_BYTES) {
+  const isV3 = buffer.byteLength === SENSOR_FRAME_BYTES;
+  if (!isV1 && !isV3 && buffer.byteLength !== SENSOR_FRAME_BYTES_V2) {
     throw new MalformedSensorFrameError(
       `Sensor frame must be ${SENSOR_FRAME_BYTES} bytes (${SENSOR_FRAME_FIELDS} float32) ` +
-        `or ${SENSOR_FRAME_BYTES_V1} for v1, got ${buffer.byteLength}`,
+        `or ${SENSOR_FRAME_BYTES_V2} for v2 or ${SENSOR_FRAME_BYTES_V1} for v1, got ${buffer.byteLength}`,
     );
   }
 
   const view = new DataView(buffer);
-  const get = (field: number): number => view.getFloat32(field * 4, LITTLE_ENDIAN);
+  // The bytes come from a stranger's phone. One NaN let through here, or an
+  // Infinity that becomes one, would stay in every filter and kart it touched.
+  const get = (field: number): number => {
+    const value = view.getFloat32(field * 4, LITTLE_ENDIAN);
+    return Number.isNaN(value) ? 0 : Math.min(LARGEST, Math.max(-LARGEST, value));
+  };
 
   const screenOrientation = Math.round(get(SENSOR_FIELD.screenOrientation));
   if (!isScreenOrientationValue(screenOrientation)) {
@@ -109,6 +126,8 @@ export function decodeSensor(buffer: ArrayBuffer): SensorFrame {
     // recordings — which is honest: v1 could not see one either.
     motionSeq: isV1 ? seq : Math.round(get(SENSOR_FIELD.motionSeq)),
     flags: isV1 ? 0 : Math.round(get(SENSOR_FIELD.flags)),
+    stickX: isV3 ? stickValue(get(SENSOR_FIELD.stickX)) : 0,
+    stickY: isV3 ? stickValue(get(SENSOR_FIELD.stickY)) : 0,
   };
 }
 

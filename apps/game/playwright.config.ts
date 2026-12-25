@@ -18,7 +18,8 @@ export default defineConfig({
   // Each worker is a browser rendering WebGL in software. On a 24-core machine
   // the default of half the cores ran twelve of them at once, and tests that
   // pass in 7 s alone timed out at 120 s fighting each other for the CPU.
-  workers: 4,
+  // CI has four cores in all, and one browser drawing in 3D can use every one.
+  workers: process.env['CI'] ? 2 : 4,
   reporter: [['list'], ['html', { outputFolder: 'dist/e2e-report', open: 'never' }]],
   use: {
     ...devices['Desktop Chrome'],
@@ -28,7 +29,8 @@ export default defineConfig({
       // Chrome hides local addresses behind mDNS names, which a headless
       // browser talking to itself cannot always resolve. The pages are on one
       // machine, so the plain address is all either side needs.
-      args: ['--disable-features=WebRtcHideLocalIpsWithMdns'],
+      // Muted, because the games make noise and somebody is using this machine.
+      args: ['--disable-features=WebRtcHideLocalIpsWithMdns', '--mute-audio'],
     },
   },
   webServer: [

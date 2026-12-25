@@ -7,6 +7,7 @@ import {
   parseMessage,
   randomRoomCode,
   type Connection,
+  type ControllerView,
   type ServerMsg,
 } from '@phonemote/protocol';
 import {
@@ -96,6 +97,10 @@ export class PeerHost implements GameLink {
 
   vibrate(playerId: number, pattern: number[]): void {
     this.room.toPlayer(playerId, JSON.stringify({ type: 'vibrate', playerId, pattern }));
+  }
+
+  view(playerId: number, view: ControllerView): void {
+    this.room.toPlayer(playerId, JSON.stringify({ type: 'view', playerId, view }));
   }
 
   claimLocalSeat(name: string): PlayerInfo | null {
@@ -241,7 +246,7 @@ export class PeerHost implements GameLink {
             JSON.stringify({
               type: 'error',
               code: joined.code,
-              message: 'That room already has four controllers.',
+              message: 'That room is full.',
             } satisfies ServerMsg),
           );
           end();

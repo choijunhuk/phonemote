@@ -1,5 +1,6 @@
 import {
   BUTTON,
+  MAX_PLAYERS,
   PLAYER_COLORS,
   SENSOR_FLAG,
   SENSOR_FRAME_VERSION,
@@ -20,12 +21,13 @@ import { session } from '../session.js';
  *
  *   ?fake=1        one keyboard player
  *   ?fake=2        two, the second on WASD
+ *   ?fake=10       a full room; from the fifth on they only sit there
  */
 
 const FRAME_MS = 1000 / 60;
 /**
  * Only for the LAN setup, where the relay owns the room and cannot be asked for
- * a seat: well clear of the 1-4 it hands out. In the web build the page owns
+ * a seat: well clear of the 1-10 it hands out. In the web build the page owns
  * the room, and keyboard players are seated in it like phones (D60).
  */
 const FAKE_ID_BASE = 90;
@@ -39,6 +41,7 @@ interface Keymap {
   readonly a: string;
   readonly b: string;
   readonly trigger: string;
+  readonly shield: string;
   readonly home: string;
 }
 
@@ -51,6 +54,7 @@ const PRIMARY: Keymap = {
   a: 'z',
   b: 'x',
   trigger: 'c',
+  shield: 'v',
   home: 'h',
 };
 
@@ -63,6 +67,7 @@ const SECONDARY: Keymap = {
   a: 'e',
   b: 'r',
   trigger: 'f',
+  shield: 't',
   home: 'g',
 };
 
@@ -76,6 +81,7 @@ const THIRD: Keymap = {
   a: 'o',
   b: 'p',
   trigger: ';',
+  shield: '[',
   home: "'",
 };
 
@@ -88,6 +94,7 @@ const FOURTH: Keymap = {
   a: '7',
   b: '9',
   trigger: '1',
+  shield: '0',
   home: '3',
 };
 
@@ -154,6 +161,7 @@ class FakePhone {
     if (this.held.has(this.keys.a)) mask |= BUTTON.A;
     if (this.held.has(this.keys.b)) mask |= BUTTON.B;
     if (this.held.has(this.keys.trigger)) mask |= BUTTON.TRIGGER;
+    if (this.held.has(this.keys.shield)) mask |= BUTTON.MINUS;
     if (this.held.has(this.keys.home)) mask |= BUTTON.HOME;
     return mask;
   }
@@ -196,6 +204,8 @@ class FakePhone {
 
     this.motionSeq++;
     this.seq++;
+    // The direction keys are the thumb stick too; a diagonal is no faster.
+    const stickScale = horizontal !== 0 && vertical !== 0 ? Math.SQRT1_2 : 1;
 
     return {
       playerId: this.playerId,
@@ -216,6 +226,8 @@ class FakePhone {
       screenOrientation: 0,
       version: SENSOR_FRAME_VERSION,
       motionSeq: this.motionSeq,
+      stickX: horizontal * stickScale,
+      stickY: vertical * stickScale,
       flags: SENSOR_FLAG.LINEAR_ACCEL | SENSOR_FLAG.ROTATION_RATE | SENSOR_FLAG.ORIENTATION,
     };
   }
@@ -264,6 +276,10 @@ function eulerFor(pitchDeg: number, rollDeg: number): { alpha: number; beta: num
 }
 
 const KEYMAPS = [PRIMARY, SECONDARY, THIRD, FOURTH] as const;
+/** Somebody who only sits there: `?fake=10` fills a room no keyboard could. */
+const NO_KEYS: Keymap = {
+  left: '', right: '', up: '', down: '', swing: '', a: '', b: '', trigger: '', shield: '', home: '',
+};
 const phones: FakePhone[] = [];
 let installed = false;
 
@@ -317,10 +333,13 @@ function install(): void {
  * One more keyboard player, on the next free key layout. False when all four
  * layouts are taken or the room has no seat left.
  */
-export function addKeyboardPlayer(): boolean {
+export function addKeyboardPlayer(spare?: Keymap): boolean {
   const index = phones.length;
-  const keys = KEYMAPS[index];
-  if (!keys) return false;
+  const keys = KEYMAPS[index] ?? spare;
+  if (!keys) {
+    session.log(`키보드는 ${KEYMAPS.length}명까지`);
+    return false;
+  }
 
   const name = `KB${index + 1}`;
   const seat = session.claimLocalPlayer(name, {
@@ -329,7 +348,7 @@ export function addKeyboardPlayer(): boolean {
     color: PLAYER_COLORS[index % PLAYER_COLORS.length] ?? '#ffffff',
   });
   if (!seat) {
-    session.log('자리가 없습니다 — 4명까지');
+    session.log(`자리가 없습니다 — ${MAX_PLAYERS}명까지`);
     return false;
   }
 
@@ -342,6 +361,6 @@ export function addKeyboardPlayer(): boolean {
 }
 
 export function startFakeControllers(count: number): void {
-  const wanted = Math.max(1, Math.min(KEYMAPS.length, count));
-  for (let i = 0; i < wanted; i++) addKeyboardPlayer();
+  const wanted = Math.max(1, Math.min(MAX_PLAYERS, count));
+  for (let i = 0; i < wanted; i++) addKeyboardPlayer(NO_KEYS);
 }

@@ -18,10 +18,13 @@ export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 4;
 
 /** One game socket and at most this many controllers per room. */
-export const MAX_PLAYERS = 4;
+export const MAX_PLAYERS = 10;
 
 /** Slot order is fixed: player 1 gets the first colour (ARCHITECTURE.md 6.1). */
-export const PLAYER_COLORS = ['#FF4757', '#3742FA', '#2ED573', '#FFA502'] as const;
+export const PLAYER_COLORS = [
+  '#FF4757', '#3742FA', '#2ED573', '#FFA502', '#A55EEA',
+  '#18DCFF', '#FF8AD4', '#FFEB3B', '#F1F3F8', '#9C6B4A',
+] as const;
 
 /** Button bitmask sent in sensor frame field 12. */
 export const BUTTON = {
@@ -51,9 +54,13 @@ export const SCREEN_ORIENTATION = {
 export const SCREEN_ORIENTATION_ANGLE = [0, 90, 180, 270] as const;
 
 /** Sensor frame layout: little-endian float32 (ARCHITECTURE.md 6.2). */
-export const SENSOR_FRAME_VERSION = 2;
-export const SENSOR_FRAME_FIELDS = 17;
+export const SENSOR_FRAME_VERSION = 3;
+export const SENSOR_FRAME_FIELDS = 19;
 export const SENSOR_FRAME_BYTES = SENSOR_FRAME_FIELDS * 4;
+
+/** v2 frames predate the thumb stick and decode with it centred. */
+export const SENSOR_FRAME_FIELDS_V2 = 17;
+export const SENSOR_FRAME_BYTES_V2 = SENSOR_FRAME_FIELDS_V2 * 4;
 
 /** v1 frames still exist in recorded traces and decode with defaults. */
 export const SENSOR_FRAME_FIELDS_V1 = 14;
@@ -77,6 +84,10 @@ export const SENSOR_FIELD = {
   version: 14,
   motionSeq: 15,
   flags: 16,
+  /** -1..1, right positive. */
+  stickX: 17,
+  /** -1..1, up positive. */
+  stickY: 18,
 } as const;
 
 /**
@@ -90,6 +101,8 @@ export const SENSOR_FLAG = {
   ORIENTATION: 4,
   /** The player declared the hold direction instead of trusting the OS. */
   HOLD_OVERRIDE: 8,
+  /** The player is using the one-handed style, like a Wii remote. */
+  WAND: 16,
 } as const;
 
 /**

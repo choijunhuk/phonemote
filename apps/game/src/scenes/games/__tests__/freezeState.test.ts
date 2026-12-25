@@ -308,3 +308,23 @@ describe('a phone that drops out mid-round', () => {
     expect(events.some((event) => event.kind === 'reveal')).toBe(true);
   });
 });
+
+describe('a full room of ten', () => {
+  const ids = Array.from({ length: 10 }, (_, i) => i + 1);
+
+  it('pays 3, 2 and then 1 to all ten who hold it', () => {
+    const state = freeze(10);
+    begin(state);
+    hold(state, ids, 1);
+    const points = state.players.map((player) => player.score);
+    expect(points.reduce((sum, p) => sum + p, 0)).toBe(3 + 2 + 8);
+    expect(state.phase).toBe('reveal');
+  });
+
+  it('takes a life from each of the ten who miss', () => {
+    const state = freeze(10);
+    begin(state);
+    hold(state, ids, state.config.roundSeconds + 0.1, 'wrong');
+    expect(state.players.map((player) => player.hearts)).toEqual(Array(10).fill(2));
+  });
+});

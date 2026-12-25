@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GAMES } from '../src/games.ts';
+import { columnsFor, moveFocus } from '../src/scenes/lobbyLayout.ts';
 
 /**
  * Every game, in every mode, played by keyboard stand-ins for thirty seconds of
@@ -22,10 +23,10 @@ const EARLY_SECONDS = 5;
 const TOTAL_SECONDS = 30;
 /**
  * Draw one frame in this many. Headless Chromium renders WebGL in software, and
- * drawing all 1800 frames took longer than the whole test may. Ten drawn frames
- * a second still runs every scene's render code all the way through.
+ * a frame of three.js costs it a tenth of a second and more, most of all with
+ * the screen split. Two a second still draws every phase of a game.
  */
-const RENDER_EVERY = 6;
+const RENDER_EVERY = 30;
 const SCREENS = 'dist/e2e-screens';
 
 /** Swing, A, lean left, lean right, trigger — for each keyboard stand-in. */
@@ -47,7 +48,12 @@ interface Handle {
       isProcessing: boolean;
       update(time: number, delta: number): void;
       isActive(key: string): boolean;
-      getScene(key: string): { scene: { start(key: string, data: object): void } };
+      getScene(key: string): {
+        scene: { start(key: string, data: object): void };
+        debugState?(): unknown;
+        /** A game that has loaded (LayerScene). */
+        readonly playing?: boolean;
+      };
     };
   };
   readonly session: {
@@ -101,13 +107,25 @@ async function waitForLobby(page: Page, players: number): Promise<void> {
   }, players);
 }
 
+interface Played {
+  reached: boolean;
+  left: boolean;
+  error: string | null;
+  /** Frames not played: the A of a rematch reloads the game, and that takes real time. */
+  rest: number;
+}
+
 /** Step the game and the stand-ins together, pressing keys like a rough player. */
-async function play(
-  page: Page,
-  seconds: number,
-  gameKey: string,
-  players: number,
-): Promise<{ reached: boolean; left: boolean; error: string | null }> {
+async function play(page: Page, seconds: number, gameKey: string, players: number): Promise<Played> {
+  let result = await stretch(page, Math.round(seconds * 60), gameKey, players);
+  while (result.rest > 0) {
+    await waitUntilLoaded(page, gameKey, players);
+    result = await stretch(page, result.rest, gameKey, players);
+  }
+  return result;
+}
+
+async function stretch(page: Page, count: number, gameKey: string, players: number): Promise<Played> {
   return page.evaluate(
     ({ frames, frameMs, renderEvery, key, keys }) => {
       const w = window as TestWindow;
@@ -127,7 +145,10 @@ async function play(
         game.scene.isProcessing = false;
       };
 
-      for (let n = 0; n < frames && !state.left; n++) {
+      let n = 0;
+      for (; n < frames && !state.left; n++) {
+        const scene = game.scene.getScene(key) as unknown as { playing?: boolean };
+        if (state.reached && game.scene.isActive(key) && scene.playing === false) break;
         const frame = state.frame++;
         keys.forEach(([swing, a, left, right, trigger], index) => {
           // Out of step with each other, the way people are.
@@ -157,10 +178,11 @@ async function play(
         reached: state.reached,
         left: state.left,
         error: handle.session.lastError?.message ?? null,
+        rest: state.left ? 0 : frames - n,
       };
     },
     {
-      frames: Math.round(seconds * 60),
+      frames: count,
       frameMs: FRAME_MS,
       renderEvery: RENDER_EVERY,
       key: gameKey,
@@ -199,7 +221,7 @@ test('N in the lobby seats keyboard players in the room', async ({ page }) => {
 
 test('the arrow keys reach a game outside the first column', async ({ page }) => {
   // Left and right change the mode, so down is the only way across the grid.
-  // It used to circle the first column, and Bowling, the middle of the grid,
+  // It used to circle the first column, and a game in the middle of the grid
   // could not be started from the keyboard at all.
   const problems = watchForProblems(page);
   await page.goto('./?signal=local');
@@ -225,12 +247,23 @@ test('the arrow keys reach a game outside the first column', async ({ page }) =>
       }
     }, FRAME_MS);
   };
-  for (let count = 0; count < 4; count++) await press('ArrowDown');
-  await press('Enter');
-  const active = await page.evaluate(() =>
-    (window as TestWindow).phonemote?.game.scene.isActive('bowling'),
+  // Which games sit outside the first column depends on how many there are, so
+  // both the game and the number of presses come from the lobby's own tables.
+  const columns = columnsFor(GAMES.length);
+  const target = GAMES.findIndex(
+    (game, index) => index > columns && index % columns !== 0 && !game.calibration,
   );
-  expect(active, 'four presses of down and Enter should start Bowling').toBe(true);
+  const wanted = GAMES[target];
+  if (!wanted) throw new Error('no game outside the first column starts without calibration');
+  let presses = 0;
+  for (let at = 0; at !== target; at = moveFocus(at, GAMES.length, columns, 'down')) presses++;
+  for (let count = 0; count < presses; count++) await press('ArrowDown');
+  await press('Enter');
+  const active = await page.evaluate(
+    (key) => (window as TestWindow).phonemote?.game.scene.isActive(key),
+    wanted.key,
+  );
+  expect(active, `${presses} presses of down and Enter should start ${wanted.title}`).toBe(true);
   expect(problems).toEqual([]);
 });
 
@@ -239,6 +272,116 @@ test('a recorded phone trace replays from beside the page', async ({ page }) => 
   await page.goto('./?signal=local&replay=real-swing.pmtrace');
   await waitForLobby(page, 1);
   expect(problems).toEqual([]);
+});
+
+/** Games that start by letting everybody choose a toy. */
+const SELECTS: readonly string[] = ['brawl', 'kart', 'party'];
+
+function screenOf(page: Page, key: string): Promise<unknown> {
+  return page.evaluate((wanted) => {
+    const scene = (window as TestWindow).phonemote?.game.scene.getScene(wanted);
+    return (scene?.debugState?.() as { screen?: string } | undefined)?.screen;
+  }, key);
+}
+
+/** The 3D loads over the network, in real time whatever the stepped clock says. */
+async function waitUntilLoaded(page: Page, key: string, players: number): Promise<void> {
+  // Past the scene change, and past the aiming screen where there is one.
+  const active = (): Promise<boolean> =>
+    page.evaluate((wanted) => (window as TestWindow).phonemote?.game.scene.isActive(wanted) ?? false, key);
+  for (let waited = 0; waited < 12 && !(await active()); waited += 0.5) await play(page, waited === 0 ? 0.1 : 0.5, key, players);
+  await expect
+    .poll(() => page.evaluate((wanted) => (window as TestWindow).phonemote?.game.scene.getScene(wanted).playing, key), {
+      message: `${key} never finished loading`,
+      timeout: 60_000,
+    })
+    .toBe(true);
+}
+
+test('a race keeps its speed on a machine that manages ten frames a second', async ({ page }) => {
+  test.setTimeout(120_000);
+  const problems = watchForProblems(page);
+  await page.goto('./?signal=local&fake=1');
+  await waitForLobby(page, 1);
+  await page.evaluate(() => {
+    const w = window as TestWindow;
+    const handle = w.phonemote;
+    if (!handle) throw new Error('the page handle is missing');
+    handle.game.loop.sleep();
+    handle.game.scene.getScene('lobby').scene.start('kart', { mode: 'practice' });
+    w.e2e = { now: performance.now(), frame: 0, reached: false, left: false };
+  });
+  await waitUntilLoaded(page, 'kart', 1);
+  expect(await screenOf(page, 'kart')).toBe('select');
+  await play(page, 10, 'kart', 1);
+  const ticks = await page.evaluate(() => {
+    const w = window as TestWindow;
+    const [handle, state] = [w.phonemote, w.e2e];
+    if (!handle || !state) throw new Error('the page handles are missing');
+    const { scene } = handle.game;
+    const tick = (): number => (scene.getScene('kart').debugState?.() as { tick: number }).tick;
+    const before = tick();
+    for (let n = 0; n < 40; n++) {
+      state.now += 100;
+      scene.update(state.now, 100);
+      scene.isProcessing = false;
+    }
+    return { before, passed: tick() - before };
+  });
+  expect(ticks.before, 'the race should be on').toBeGreaterThan(0);
+  // Four seconds, sixty ticks each.
+  expect(Math.abs(ticks.passed - 240)).toBeLessThan(8);
+  expect(problems).toEqual([]);
+});
+
+for (const hz of [60, 120]) {
+  test(`a game nobody is in goes back to the lobby at ${hz} frames a second`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('./?signal=local');
+    await waitForLobby(page, 0);
+    await page.evaluate(() => (window as TestWindow).phonemote?.game.scene.getScene('lobby').scene.start('party', { mode: 'versus' }));
+    await page.waitForFunction(() => (window as TestWindow).phonemote?.game.scene.getScene('party').playing);
+    const seconds = await page.evaluate((frameMs) => {
+      const handle = (window as TestWindow).phonemote;
+      if (!handle) throw new Error('the page handle is missing');
+      const { loop, scene } = handle.game;
+      loop.sleep();
+      let now = performance.now();
+      const from = now;
+      while (!scene.isActive('lobby') && now - from < 90_000) {
+        now += frameMs;
+        scene.update(now, frameMs);
+        scene.isProcessing = false;
+      }
+      return (now - from) / 1000;
+    }, 1000 / hz);
+    // A moment of it went by for real before the clock was taken over.
+    expect(seconds).toBeGreaterThan(50);
+    expect(seconds).toBeLessThan(62);
+  });
+}
+
+test('a game whose toys do not download says so and lets go', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.route('**/*.glb', (route) => route.abort());
+  await page.goto('./?signal=local&fake=2');
+  await waitForLobby(page, 2);
+  await page.evaluate(() => (window as TestWindow).phonemote?.game.scene.getScene('lobby').scene.start('tennis', { mode: 'versus' }));
+  const note = page.locator('.arcade-error');
+  await expect(note).toBeVisible();
+  // Visible to the person, not only to the page: nothing lies on top of it. The
+  // screens let the mouse through, and what does that is not found at a point.
+  await page.addStyleTag({ content: '* { pointer-events: auto !important }' });
+  expect(
+    await note.evaluate((node) => {
+      const { innerWidth, innerHeight } = window;
+      return node.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2));
+    }),
+  ).toBe(true);
+  await page.screenshot({ path: `${SCREENS}/failed-download.png` });
+  await expect.poll(() => page.evaluate(() => (window as TestWindow).phonemote?.game.scene.isActive('lobby')), { timeout: 15_000 }).toBe(true);
+  expect(errors).toEqual([]);
 });
 
 for (const game of GAMES) {
@@ -268,6 +411,7 @@ for (const game of GAMES) {
         { key: game.key, modeKey: mode.key, calibration: game.calibration, input: mode.input },
       );
 
+      await waitUntilLoaded(page, game.key, mode.minPlayers);
       await play(page, EARLY_SECONDS, game.key, mode.minPlayers);
       await page.screenshot({ path: `${SCREENS}/${game.key}-${mode.key}-early.png` });
       const result = await play(page, TOTAL_SECONDS - EARLY_SECONDS, game.key, mode.minPlayers);
@@ -275,7 +419,46 @@ for (const game of GAMES) {
 
       expect(result.error).toBeNull();
       expect(result.reached, 'the game scene never became active').toBe(true);
+      if (SELECTS.includes(game.key)) {
+        expect(await screenOf(page, game.key), 'the players never got past the select screen').not.toBe('select');
+      }
       expect(problems).toEqual([]);
     });
   }
+}
+
+for (const [key, mode] of [['party', 'versus'], ['statue-race', 'party'], ['freeze-frame', 'party']] as const) {
+  test(`${key} with all ten seats taken: ${TOTAL_SECONDS}s without an error`, async ({ page }) => {
+    test.setTimeout(180_000);
+    const problems = watchForProblems(page);
+    await page.goto('./?signal=local&fake=10');
+    await waitForLobby(page, 10);
+    await page.evaluate(
+      ({ gameKey, modeKey }) => {
+        const w = window as TestWindow;
+        const handle = w.phonemote;
+        if (!handle) throw new Error('the page handle is missing');
+        handle.game.loop.sleep();
+        handle.game.scene.getScene('lobby').scene.start(gameKey, { mode: modeKey, next: gameKey });
+        w.e2e = { now: performance.now(), frame: 0, reached: false, left: false };
+      },
+      { gameKey: key, modeKey: mode },
+    );
+    await waitUntilLoaded(page, key, 10);
+    if (SELECTS.includes(key)) {
+      // The keyboard has keys for four; the other six are ready by hand.
+      await page.evaluate((gameKey) => {
+        const scene = (window as TestWindow).phonemote?.game.scene.getScene(gameKey) as unknown as { ready: Set<number> };
+        for (let id = 1; id <= 10; id += 1) scene.ready.add(id);
+      }, key);
+    }
+    await play(page, EARLY_SECONDS, key, 10);
+    await page.screenshot({ path: `${SCREENS}/${key}-ten-early.png` });
+    const result = await play(page, TOTAL_SECONDS - EARLY_SECONDS, key, 10);
+    await page.screenshot({ path: `${SCREENS}/${key}-ten-late.png` });
+    expect(result.error).toBeNull();
+    expect(result.reached).toBe(true);
+    if (SELECTS.includes(key)) expect(await screenOf(page, key)).not.toBe('select');
+    expect(problems).toEqual([]);
+  });
 }

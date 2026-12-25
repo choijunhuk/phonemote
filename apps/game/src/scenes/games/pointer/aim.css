@@ -1,0 +1,22 @@
+.pt-aim {
+  position: absolute;
+  width: calc(var(--u) * 6);
+  height: calc(var(--u) * 6);
+  border: calc(var(--u) * 0.7) solid var(--pc);
+  border-radius: 50%;
+  outline: calc(var(--u) * 0.35) solid var(--ink);
+  pointer-events: none;
+  translate: -50% -50%;
+}
+
+.pt-aim::after {
+  position: absolute;
+  inset: 0;
+  width: calc(var(--u) * 1.2);
+  height: calc(var(--u) * 1.2);
+  margin: auto;
+  background: var(--pc);
+  border-radius: 50%;
+  content: '';
+  outline: calc(var(--u) * 0.35) solid var(--ink);
+}

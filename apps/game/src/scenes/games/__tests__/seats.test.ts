@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignSeats, playerAt, seatOf } from '../seats.js';
+import { assignSeats, places, playerAt, seatOf } from '../seats.js';
 
 /**
  * The roster a scene hands in comes from session.players, which is rebuilt
@@ -81,5 +81,19 @@ describe('reading a seating', () => {
 
     expect(seatOf(seats, 4)).toBe(null);
     expect(playerAt(seats, 1)).toBe(null);
+  });
+});
+
+describe('places on a results sheet', () => {
+  const placed = (...scores: number[]): number[] => places(scores, (a, b) => a === b);
+
+  it('counts one, two, three', () => {
+    expect(placed(9, 7, 4)).toEqual([1, 2, 3]);
+  });
+
+  it('gives those level with each other the same place, and skips the next', () => {
+    expect(placed(9, 7, 7, 4)).toEqual([1, 2, 2, 4]);
+    expect(placed(5, 5, 5)).toEqual([1, 1, 1]);
+    expect(placed()).toEqual([]);
   });
 });

@@ -1,0 +1,92 @@
+.tb-sticker.ski-clock {
+  min-width: calc(var(--u) * 26);
+  text-align: center;
+}
+
+.ski-time {
+  font-size: calc(var(--u) * 6);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.ski-note {
+  font-size: calc(var(--u) * 2.3);
+  white-space: pre-line;
+}
+
+.tb-sticker.ski-edges {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 1.4);
+  width: calc(var(--u) * 36);
+  padding: calc(var(--u) * 1.2) calc(var(--u) * 1.6);
+}
+
+.ski-edge-name {
+  font-size: calc(var(--u) * 2.5);
+  font-weight: 900;
+}
+
+.ski-edge-name::before {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.35em;
+  background: var(--pc);
+  border: calc(var(--u) * 0.3) solid var(--ink);
+  border-radius: 50%;
+  content: '';
+}
+
+.ski-gauge {
+  position: relative;
+  height: calc(var(--u) * 2.4);
+  margin: calc(var(--u) * 0.5) calc(var(--u) * 0.8);
+  background: linear-gradient(90deg, transparent calc(50% - 1px), var(--ink) 0 calc(50% + 1px), transparent 0), #e7d6b4;
+  border: calc(var(--u) * 0.35) solid var(--ink);
+  border-radius: calc(var(--u) * 2);
+}
+
+.ski-needle,
+.ski-target {
+  position: absolute;
+  top: 50%;
+  translate: -50% -50%;
+}
+
+.ski-needle {
+  width: calc(var(--u) * 1.6);
+  height: calc(var(--u) * 3.8);
+  background: var(--pc);
+  border: calc(var(--u) * 0.35) solid var(--ink);
+  border-radius: calc(var(--u) * 0.8);
+}
+
+.ski-target {
+  width: calc(var(--u) * 3.4);
+  height: calc(var(--u) * 3.4);
+  border: calc(var(--u) * 0.6) solid #2f6bff;
+  border-radius: 50%;
+}
+
+.ski-edge-text {
+  font-size: calc(var(--u) * 2.1);
+  font-variant-numeric: tabular-nums;
+}
+
+.ski-warning {
+  color: #c62c17;
+  font-size: calc(var(--u) * 2.2);
+  font-weight: 900;
+}
+
+.ski-edge-text {
+  white-space: pre-line;
+}
+
+/* The skier is bottom middle; the cards stand to one side of it. */
+.ski .tb-cards {
+  align-self: flex-start;
+  padding-left: calc(var(--u) * 2.4);
+  flex-wrap: wrap;
+}

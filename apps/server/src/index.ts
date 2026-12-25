@@ -8,6 +8,7 @@ import {
   isFeedback,
   isPing,
   isPong,
+  isViewMessage,
   parseMessage,
   RoomRegistry,
   toArrayBuffer,
@@ -154,7 +155,7 @@ function main(): void {
   wss.on('connection', (socket: WebSocket) => {
     alive.add(socket);
     // Small frames at 60 Hz are exactly the traffic Nagle punishes, and
-    // compressing 68 bytes is pure latency for no gain. The underlying socket
+    // compressing 76 bytes is pure latency for no gain. The underlying socket
     // is not part of the ws type surface, hence the narrow cast.
     const raw = (socket as unknown as { _socket?: { setNoDelay(on: boolean): void } })._socket;
     raw?.setNoDelay(true);
@@ -219,15 +220,15 @@ function main(): void {
         }
         const joined = room.addController(connection, message.name, message.clientId);
         if (!joined.ok) {
-          fail(joined.code, 'That room already has four controllers.');
+          fail(joined.code, 'That room is full.');
           return;
         }
         console.log(`[relay] room ${room.code}: player ${joined.player.id} joined`);
         return;
       }
 
-      if (isPing(message) || isFeedback(message)) {
-        // Both travel game -> controller.
+      if (isPing(message) || isFeedback(message) || isViewMessage(message)) {
+        // All travel game -> controller.
         const room = registry.findByGame(connection);
         room?.toPlayer(message.playerId, JSON.stringify(message));
         return;

@@ -23,6 +23,8 @@ function raw(overrides: Partial<SensorFrame> = {}): SensorFrame {
     buttons: 0,
     screenOrientation: 1,
     version: SENSOR_FRAME_VERSION,
+    stickX: 0,
+    stickY: 0,
     motionSeq,
     flags: SENSOR_FLAG.LINEAR_ACCEL | SENSOR_FLAG.ROTATION_RATE | SENSOR_FLAG.ORIENTATION,
     ...overrides,
@@ -380,5 +382,25 @@ describe('the fastest moment of a delivery', () => {
     // The smoothed rate lags by its 300 ms time constant; the raw one does not.
     expect(reading.rawRate).toBeGreaterThan(650);
     expect(reading.rate).toBeLessThan(reading.rawRate);
+  });
+});
+
+describe('thumb stick', () => {
+  const stickOf = (actions: ReturnType<InputMapper['update']>) =>
+    actions.filter((action) => action.kind === 'stick');
+
+  it('is silent unless asked for', () => {
+    expect(stickOf(new InputMapper().update(raw({ stickX: 1 })))).toEqual([]);
+  });
+
+  it('reports on fresh and repeated motionSeq, before the button edges', () => {
+    const mapper = new InputMapper({ stick: true });
+    mapper.update({ ...raw({ stickX: 0.5 }), motionSeq: 7 });
+    const actions = mapper.update({
+      ...raw({ stickX: -1, stickY: 0.25, buttons: BUTTON.A, flags: SENSOR_FLAG.WAND }),
+      motionSeq: 7,
+    });
+    expect(actions.map((action) => action.kind)).toEqual(['stick', 'button_down']);
+    expect(actions[0]).toEqual({ kind: 'stick', playerId: 1, x: -1, y: 0.25, wand: true });
   });
 });

@@ -16,7 +16,7 @@ import { RelayHub, SignalHub, type Peer } from './hub.js';
 const HOST = process.env['PHONEMOTE_HOST'] ?? '127.0.0.1';
 const PORT = Number(process.env['PORT'] ?? 4190);
 const WEB_DIR = resolve(process.env['PHONEMOTE_WEB_DIR'] ?? 'web');
-/** Signaling messages are an SDP at most; sensor frames are 68 bytes. */
+/** Signaling messages are an SDP at most; sensor frames are 76 bytes. */
 const MAX_PAYLOAD = 64 * 1024;
 const MAX_SOCKETS = 2000;
 const HEARTBEAT_MS = 25_000;
