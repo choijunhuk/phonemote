@@ -57,7 +57,11 @@ export function directLink(peer: PeerLink, maxBufferedBytes: number): Link {
       control.addEventListener('message', (event: MessageEvent<unknown>) => {
         if (typeof event.data === 'string') listener(event.data);
       });
-      for (const text of peer.early ?? []) listener(text);
+      for (const text of peer.early ?? []) {
+        // The first of them may have been refused.
+        if (ended) break;
+        listener(text);
+      }
     },
     onSensor: (listener) =>
       sensor.addEventListener('message', (event: MessageEvent<unknown>) => {

@@ -68,6 +68,8 @@ export interface LinkOptions {
  * three; waiting much longer only delays the retry.
  */
 const DEFAULT_TIMEOUT_MS = 10_000;
+/** A phone says one thing before it has a seat, its hello. A stranger may say more. */
+const MAX_EARLY = 4;
 
 function asError(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value));
@@ -203,7 +205,7 @@ export function answer(
     // nobody hears leaves the phone waiting for its seat for ever.
     const early: string[] = [];
     const hold = (event: MessageEvent<unknown>): void => {
-      if (typeof event.data === 'string') early.push(event.data);
+      if (typeof event.data === 'string' && early.length < MAX_EARLY) early.push(event.data);
     };
     const timer = setTimeout(
       () => fail(new LinkTimeoutError()),

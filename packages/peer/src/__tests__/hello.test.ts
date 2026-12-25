@@ -34,12 +34,16 @@ class FakeConnection extends EventTarget {
 
 const signaling = { send: () => undefined } as unknown as Signaling;
 
-function room(): { heard: string[]; caller: FakeConnection } {
+function room(refuse = false): { heard: string[]; caller: FakeConnection } {
   vi.stubGlobal('RTCPeerConnection', FakeConnection);
   const heard: string[] = [];
-  void answer(signaling, 'phone', '', { iceServers: [] }).link.then((peer) =>
-    directLink(peer, 1000).onControl((text) => heard.push(text)),
-  );
+  void answer(signaling, 'phone', '', { iceServers: [] }).link.then((peer) => {
+    const link = directLink(peer, 1000);
+    link.onControl((text) => {
+      heard.push(text);
+      if (refuse) link.close();
+    });
+  });
   return { heard, caller: FakeConnection.last };
 }
 
@@ -64,5 +68,25 @@ it('hears a hello in the usual order once', async () => {
   caller.announce(new FakeChannel(SENSOR_CHANNEL));
   await new Promise((resolve) => setTimeout(resolve));
   control.say('hello');
+  expect(heard).toEqual(['hello']);
+});
+
+it('keeps only the first few of a flood', async () => {
+  const { heard, caller } = room();
+  const control = new FakeChannel(CONTROL_CHANNEL);
+  caller.announce(control);
+  for (let i = 0; i < 1000; i += 1) control.say(`${i}`);
+  caller.announce(new FakeChannel(SENSOR_CHANNEL));
+  await vi.waitFor(() => expect(heard).toEqual(['0', '1', '2', '3']));
+});
+
+it('reads no further once the first was refused', async () => {
+  const { heard, caller } = room(true);
+  const control = new FakeChannel(CONTROL_CHANNEL);
+  caller.announce(control);
+  control.say('hello');
+  control.say('hello again');
+  caller.announce(new FakeChannel(SENSOR_CHANNEL));
+  await new Promise((resolve) => setTimeout(resolve));
   expect(heard).toEqual(['hello']);
 });
