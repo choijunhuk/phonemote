@@ -38,6 +38,8 @@ export interface PeerLink {
   readonly control: RTCDataChannel;
   /** Binary sensor frames: unordered, never retransmitted. */
   readonly sensor: RTCDataChannel;
+  /** Control messages that came before the link was whole; they are first in line. */
+  readonly early?: readonly string[];
 }
 
 export class RoomNotFoundError extends Error {
@@ -196,6 +198,13 @@ export function answer(
     let done = false;
     let control: RTCDataChannel | null = null;
     let sensor: RTCDataChannel | null = null;
+    // The caller says hello as soon as its own two ends are open. When the packet
+    // announcing the sensor channel is lost, the hello overtakes it, and a hello
+    // nobody hears leaves the phone waiting for its seat for ever.
+    const early: string[] = [];
+    const hold = (event: MessageEvent<unknown>): void => {
+      if (typeof event.data === 'string') early.push(event.data);
+    };
     const timer = setTimeout(
       () => fail(new LinkTimeoutError()),
       options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
@@ -215,14 +224,17 @@ export function answer(
       if (done || !c || !s || c.readyState !== 'open' || s.readyState !== 'open') return;
       done = true;
       clearTimeout(timer);
-      resolve({ connection, control: c, sensor: s });
+      c.removeEventListener('message', hold);
+      resolve({ connection, control: c, sensor: s, early });
     };
 
     connection.addEventListener('datachannel', (event) => {
       const channel = event.channel;
       channel.binaryType = 'arraybuffer';
-      if (channel.label === CONTROL_CHANNEL) control = channel;
-      else if (channel.label === SENSOR_CHANNEL) sensor = channel;
+      if (channel.label === CONTROL_CHANNEL) {
+        control = channel;
+        channel.addEventListener('message', hold);
+      } else if (channel.label === SENSOR_CHANNEL) sensor = channel;
       else return;
       if (channel.readyState === 'open') check();
       else channel.addEventListener('open', check, { once: true });
