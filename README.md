@@ -183,6 +183,10 @@ described in Korean in [docs/SETUP.ko.md](docs/SETUP.ko.md).
   relay over 443 when it does not, which covers what a TURN server would.
 - The game's interface is in Korean.
 
+## Credits
+
+The ten character models were generated with [Tripo](https://www.tripo3d.ai).
+
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) for the code. The character models follow Tripo's terms.
